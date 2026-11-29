@@ -288,7 +288,32 @@ $('choose-bch').addEventListener('click', showBch);
 $('bch-back').addEventListener('click', () => { cancel(); showChooser(); });
 
 // ---------- pay with USDT or USDC (Cash Bridge changes it into ParyonUSD) ----------
-let coins = null, bridgeCoin = null, bridgeOrder = null, bridgeTimer = null, bridgeClock = null;
+let coins = null, bridgeCoin = null, bridgeOrder = null, bridgeTimer = null, bridgeClock = null, lastNear = null;
+// Exchanges take their withdrawal fee out of what the payer types, so the payer says where they send from
+// and gets the exact number to type. Remembered per invoice, so a reload shows the same advice.
+const FROM_KEY = `payday-bridge-from-${invoiceId}`;
+let bridgeFrom = localStorage.getItem(FROM_KEY) || '';
+const GAS = { 'BNB Chain (BEP-20)': 'BNB', Base: 'ETH on Base', Solana: 'SOL', 'Tron (TRC-20)': 'TRX', 'Ethereum (ERC-20)': 'ETH' };
+const coinsText = (n) => Number(n).toFixed(2);
+function pickFrom(from) {
+  bridgeFrom = from;
+  localStorage.setItem(FROM_KEY, from);
+  $('bridge-from').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.from === from)));
+  $('bridge-error').textContent = '';
+}
+$('bridge-from').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => pickFrom(b.dataset.from)));
+if (bridgeFrom) pickFrom(bridgeFrom);
+function renderHowTo(order) {
+  const amt = coinsText(order.sendAmount), sym = order.coin.symbol;
+  const box = $('bridge-howto');
+  if (bridgeFrom === 'wallet') {
+    box.innerHTML = 'Send exactly <b></b>. Your wallet takes its network fee separately in <b></b>, so keep a little in it.';
+    const b = box.querySelectorAll('b'); b[0].textContent = `${amt} ${sym}`; b[1].textContent = GAS[order.coin.network] || 'the network coin';
+  } else {
+    box.innerHTML = "<b>From an exchange?</b> It takes its fee out of what you type. Type <b></b> plus the exchange's fee. For example, if the fee is 0.10, type <b></b>. On its last screen, the amount received must be <b></b> or a little more.";
+    const b = box.querySelectorAll('b'); b[1].textContent = amt; b[2].textContent = coinsText(Number(order.sendAmount) + 0.1); b[3].textContent = amt;
+  }
+}
 const REFUND_HINT = { 'Tron (TRC-20)': 'T…', Solana: 'Your Solana address' };
 const bridgeWaiting = (state) => state === 'awaiting_deposit' || state === 'not_started';
 function showBridge(on) {
@@ -341,6 +366,7 @@ async function startBridge() {
     $('bridge-refund').focus();
     return;
   }
+  if (!bridgeFrom) { $('bridge-error').textContent = 'Say where you are sending from, so Payday can tell you the exact amount to type.'; return; }
   const btn = $('bridge-go');
   btn.disabled = true; btn.textContent = 'Getting your payment address…';
   $('bridge-error').textContent = '';
@@ -368,22 +394,33 @@ async function showBridgeOrder(order, meaning = '') {
   $('bridge-address').textContent = order.depositAddress;
   $('bridge-qr').innerHTML = await QRCode.toString(order.depositAddress, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
   $('bridge-track').href = order.track;
+  renderHowTo(order);
   renderBridgeState(order.state, meaning);
   stopBridge();
   bridgeTimer = setInterval(pollBridge, 8000);
   bridgeClock = setInterval(() => renderBridgeState(bridgeOrder.state), 15000);
 }
+const clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 function renderBridgeState(state, meaning = '') {
-  const waiting = bridgeWaiting(state);
+  const near = lastNear;
+  const sym = bridgeOrder.coin.symbol;
+  const short = near?.status === 'INCOMPLETE_DEPOSIT' && near.deposited && near.needed;
+  const waiting = bridgeWaiting(state) && !short;
   const left = bridgeOrder.sendBy - Date.now();
-  const expired = waiting && left <= 0;
+  const expired = waiting && left <= 0 && !near?.deposited;
   $('bridge-left').textContent = left > 120000 ? `${Math.floor(left / 60000)} minutes` : 'a minute or two';
   $('bridge-spin').classList.toggle('hidden', expired || state === 'refunded');
   let msg;
-  if (state === 'refunded') msg = 'Cash Bridge sent your money back to your refund address. Nothing was paid. Tap Back to try again.';
+  const extra = near?.deposited && near?.needed ? Number(near.deposited) - Number(near.needed) : 0;
+  if (state === 'refunded' || near?.status === 'REFUNDED') msg = `Your money went back to your refund address${near?.refunded ? ` (${near.refunded} ${sym})` : ''}. Nothing was paid. Tap Back to try again.`;
+  else if (short) {
+    const missing = coinsText(Number(near.needed) - Number(near.deposited));
+    const by = near.refundAt ? clock(near.refundAt) : 'the deadline';
+    msg = `We received ${near.deposited} of ${near.needed} ${sym}, so it's not paid yet. Send ${missing} ${sym} more to the same address before ${by}. Can't send that little? Do nothing: the ${near.deposited} ${sym} goes back to your refund address automatically after ${by}.`;
+  }
   else if (expired) msg = "This address has expired. Don't send anything to it. Tap Back to get a new one.";
   else if (waiting) msg = 'Waiting for your payment… This page updates by itself.';
-  else msg = `Cash Bridge has your payment and is changing it into dollars for ${invoice.payeeName}. This takes about 3 minutes, and you can close this page.` + (meaning ? ` (${meaning})` : '');
+  else msg = `Cash Bridge has your payment and is changing it into dollars for ${invoice.payeeName}. This takes about a minute, and you can close this page.` + (extra > 0.009 ? ` You sent ${coinsText(extra)} ${sym} more than needed: that extra goes back to your refund address.` : '');
   $('bridge-msg').textContent = msg;
   for (const id of ['bridge-copy-amount', 'bridge-copy-address']) $(id).disabled = expired;
   $('bridge-qr').classList.toggle('hidden', expired);
@@ -394,6 +431,7 @@ async function pollBridge() {
     if (!r.ok) return;
     const data = await r.json();
     bridgeOrder = data.order;
+    lastNear = data.near || null;
     if (data.invoice?.status === 'paid') { stopBridge(); showBridge(false); invoice = data.invoice; render(); return; }
     renderBridgeState(data.order.state, data.meaning);
   } catch { /* offline for a moment: keep waiting */ }
@@ -408,6 +446,7 @@ async function resumeBridge() {
     const o = data.order;
     if (o.state === 'refunded' || (bridgeWaiting(o.state) && o.sendBy < Date.now())) return;
     $('bridge-payee').textContent = invoice.payeeName;
+    lastNear = data.near || null;
     await showBridgeOrder(o, data.meaning);
   } catch { /* no open payment */ }
 }

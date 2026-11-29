@@ -197,7 +197,8 @@ export function createWeb({ getBotUsername, onPaid, onAlert, onActivity }) {
         onAlert?.(`Pay with USDT/USDC failed to open
 Invoice: ${inv.id} (${config.baseUrl}/pay/${inv.id})
 Coin: ${coin}
-Error: ${e.message}`, `bridge-open:${inv.id}:${e.message}`);
+Shown to payer: ${e.message}${e.detail ? `
+Cash Bridge said: ${e.detail}` : ''}`, `bridge-open:${inv.id}:${e.message}`);
       }
       res.status(status).json({ error: e.message });
     }
@@ -210,7 +211,7 @@ Error: ${e.message}`, `bridge-open:${inv.id}:${e.message}`);
       const r = await orderForInvoice(inv.id);
       if (!r) return res.status(404).json({ error: 'No USDT/USDC payment started for this invoice' });
       if (r.paid) onPaid?.(r.paid);
-      res.json({ order: r.view, meaning: r.meaning, invoice: publicInvoice(r.paid || await invoices.get(inv.id)) });
+      res.json({ order: r.view, meaning: r.meaning, near: r.near, invoice: publicInvoice(r.paid || await invoices.get(inv.id)) });
     } catch (e) { res.status(e.status || 502).json({ error: e.message }); }
   });
 

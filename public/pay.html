@@ -150,12 +150,18 @@
                 <input class="input mono" id="bridge-refund" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="0x…" aria-describedby="bridge-refund-hint">
                 <span class="hint" id="bridge-refund-hint">Only used if something goes wrong. Paying from an exchange? Use its deposit address for this coin.</span>
               </div>
+              <span class="label" id="bridge-from-label">3. Where are you sending from?</span>
+              <div class="seg bridge-from" id="bridge-from" role="group" aria-labelledby="bridge-from-label">
+                <button type="button" data-from="exchange" aria-pressed="false"><span class="seg-title">An exchange</span><span class="seg-sub">Binance, Breet, Bybit…</span></button>
+                <button type="button" data-from="wallet" aria-pressed="false"><span class="seg-title">My own wallet</span><span class="seg-sub">MetaMask, Trust Wallet…</span></button>
+              </div>
               <p id="bridge-error" class="form-error" role="alert"></p>
               <button id="bridge-go" class="btn block" type="button">Get payment address</button>
             </div>
             <div id="bridge-send" class="bridge-step hidden">
-              <p class="send-line"><span>Send exactly</span><b id="bridge-amount" class="mono"></b></p>
+              <p class="send-line"><span>Must arrive</span><b id="bridge-amount" class="mono"></b></p>
               <p class="bridge-fee" id="bridge-fee"></p>
+              <p class="bridge-howto" id="bridge-howto"></p>
               <p class="bridge-net">Only on <b id="bridge-network"></b>. Coins sent on any other network are lost.</p>
               <div id="bridge-qr" class="qr plain-qr" role="img" aria-label="QR code of the payment address"></div>
               <p class="plain-address mono" id="bridge-address"></p>
@@ -163,7 +169,7 @@
                 <button id="bridge-copy-amount" class="btn secondary" type="button">Copy amount</button>
                 <button id="bridge-copy-address" class="btn secondary" type="button">Copy address</button>
               </div>
-              <p class="center small muted">Send within <b id="bridge-left">30 minutes</b>, to this address only once. If your exchange takes its fee from the amount, add the fee.</p>
+              <p class="center small muted">Send within <b id="bridge-left">30 minutes</b>. This address is for this one payment.</p>
               <div class="spinner-row" id="bridge-spin"><span class="spinner" aria-hidden="true"></span></div>
               <p class="center small muted" id="bridge-msg" aria-live="polite">Waiting for your payment… This page updates by itself.</p>
               <a id="bridge-track" class="center small" target="_blank" rel="noopener">Track it on NEAR Intents</a>

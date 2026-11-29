@@ -10,7 +10,7 @@ rmSync('./data/test-bridge.db', { force: true });
 const { invoices } = await import('../src/db.js');
 const { chain } = await import('../src/chain.js');
 const { normalizeAddress } = await import('../src/address.js');
-const { openOrder, checkOrder, clearStatusCache, sendAmountFor, toCents, parseMcpReply, findPusdPayment, BridgeError } = await import('../src/bridge.js');
+const { openOrder, checkOrder, clearStatusCache, readNearStatus, sendAmountFor, toCents, parseMcpReply, findPusdPayment, BridgeError } = await import('../src/bridge.js');
 const { bridgeOrders } = await import('../src/db.js');
 
 const PUSD = '2469acc5afa4b10cb5b5c04afb89c3a3ffd61c5da9c01e26d00951cae2a02544';
@@ -65,7 +65,11 @@ test('parseMcpReply reads plain JSON, an event stream, and tool errors', () => {
   assert.deepEqual(parseMcpReply(JSON.stringify(body)), { state: 'awaiting_deposit' });
   assert.deepEqual(parseMcpReply(`event: message\ndata: ${JSON.stringify(body)}\n\n`), { state: 'awaiting_deposit' });
   assert.deepEqual(parseMcpReply(JSON.stringify({ result: { content: [{ type: 'text', text: '{"a":1}' }] } })), { a: 1 });
-  assert.throws(() => parseMcpReply(JSON.stringify({ result: { isError: true, content: [{ text: 'NEAR Intents: refundTo is not valid' }] } })), /refundTo is not valid/);
+  // Cash Bridge's technical words go to the developer (detail), the payer gets plain English.
+  assert.throws(() => parseMcpReply(JSON.stringify({ result: { isError: true, content: [{ text: 'NEAR Intents: refundTo is not valid' }] } })),
+    (e) => /refund address doesn't look right/.test(e.message) && /refundTo is not valid/.test(e.detail));
+  assert.throws(() => parseMcpReply(JSON.stringify({ result: { isError: true, content: [{ text: "Cauldron: Cauldron's pool list is behind the chain; try again shortly" }] } })),
+    (e) => /busy for a moment/.test(e.message) && e.status === 503 && /pool list/.test(e.detail));
 });
 
 test('openOrder: sends to the freelancer, sized so the minimum covers the invoice', async () => {
@@ -157,4 +161,22 @@ test('openOrder: refuses invoices so small that fees would add more than 10%', a
     throw new Error('should not open an order');
   };
   await assert.rejects(openOrder(inv, 'usdt-bsc', REFUND, tools), /too small to pay with USDT/);
+});
+
+test('readNearStatus: tells how much arrived, how much is needed, and when it is refunded', () => {
+  // NEAR's real reply for the 29 Nov test, when Breet's fee made the first send 0.10 short.
+  const n = readNearStatus({ status: 'INCOMPLETE_DEPOSIT',
+    swapDetails: { depositedAmountFormatted: '5.09', refundedAmountFormatted: '0' },
+    quoteResponse: { quoteRequest: { deadline: '2026-11-29T15:51:19.667Z' }, quote: { amountInFormatted: '5.19' } } });
+  assert.deepEqual(n, { status: 'INCOMPLETE_DEPOSIT', deposited: '5.09', needed: '5.19', refunded: null, refundAt: Date.parse('2026-11-29T15:51:19.667Z') });
+  assert.equal(readNearStatus({ status: 'REFUNDED', swapDetails: { refundedAmountFormatted: '8.16' } }).refunded, '8.16');
+});
+
+test('openOrder: a normal invoice with a bad price says prices are bad, not "too small"', async () => {
+  const inv = await newInvoice(500);
+  const tools = async (name, args) => {
+    if (name === 'get_bridge_quote') return { routes: [{ route: 'near_intents', minimum_output: (parseFloat(args.amount) * 0.85).toFixed(2) }] };
+    throw new Error('should not open an order');
+  };
+  await assert.rejects(openOrder(inv, 'usdt-bsc', REFUND, tools), (e) => /Prices are bad right now/.test(e.message) && e.status === 503);
 });

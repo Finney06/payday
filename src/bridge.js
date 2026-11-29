@@ -34,7 +34,14 @@ export const COINS = [
 export const publicCoins = () => COINS.map(({ id, symbol, network, minUsd }) => ({ id, symbol, network, minUsd: minUsd ?? null }));
 
 export class BridgeError extends Error {
-  constructor(message, status = 400) { super(message); this.status = status; }
+  // `message` is shown to the payer; `detail` (Cash Bridge's own words) only goes to the developer alert.
+  constructor(message, status = 400, detail = '') { super(message); this.status = status; this.detail = detail; }
+}
+const BUSY = 'The currency exchange is busy for a moment, so nothing was set up and nothing was sent. Please try again in a minute, or pay with Bitcoin Cash.';
+// Cash Bridge's own error text is technical ("Cauldron's pool list is behind the chain"): say it plainly.
+function bridgeRefused(text) {
+  if (/refund|refundTo|source_address/i.test(text)) return new BridgeError("That refund address doesn't look right for this network. Please check it and try again.", 400, text);
+  return new BridgeError(BUSY, 503, text);
 }
 
 // ---------- talking to Cash Bridge (its MCP server: JSON-RPC over HTTP, no key) ----------
@@ -44,9 +51,9 @@ export function parseMcpReply(text) {
   // Streamable HTTP may answer as a one-event stream ("data: {...}") instead of plain JSON.
   const json = body.startsWith('{') ? JSON.parse(body)
     : JSON.parse(body.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5)).join(''));
-  if (json.error) throw new BridgeError(`Cash Bridge: ${json.error.message || 'error'}`, 502);
+  if (json.error) throw bridgeRefused(String(json.error.message || 'error'));
   const r = json.result;
-  if (r?.isError) throw new BridgeError(`Cash Bridge: ${r.content?.[0]?.text || 'refused the request'}`, 502);
+  if (r?.isError) throw bridgeRefused(String(r.content?.[0]?.text || 'refused the request'));
   return r?.structuredContent ?? JSON.parse(r?.content?.[0]?.text ?? '{}');
 }
 
@@ -57,8 +64,8 @@ export async function callTool(name, args, fetchImpl = fetch) {
     body: JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method: 'tools/call', params: { name, arguments: args } }),
     signal: AbortSignal.timeout(25_000),
   });
-  if (res.status === 429) throw new BridgeError('Cash Bridge is busy right now. Please try again in a few minutes.', 503);
-  if (!res.ok) throw new BridgeError(`Cash Bridge is not answering right now (HTTP ${res.status}). Please try again in a minute.`, 502);
+  if (res.status === 429) throw new BridgeError(BUSY, 503, 'HTTP 429 rate limit');
+  if (!res.ok) throw new BridgeError(BUSY, 502, `HTTP ${res.status}`);
   return parseMcpReply(await res.text());
 }
 
@@ -125,7 +132,10 @@ export async function openOrder(inv, coinId, refundInput, tools = callTool) {
   const feeShare = (sendCents - target) / target;
   if (feeShare > MAX_FEE_SHARE) {
     if (!Number.isFinite(feeShare)) throw new BridgeError(`This invoice is too small to pay with ${coin.symbol}: network fees would be more than the invoice. Please pay with Bitcoin Cash instead.`);
-    throw new BridgeError(`This invoice is too small to pay with ${coin.symbol}: network fees would add ${Math.round(feeShare * 100)}%. Please pay with Bitcoin Cash instead.`);
+    const pct = Math.round(feeShare * 100);
+    // A few dollars normally costs 3-5%, so a big number on a normal invoice means prices are off for a moment.
+    if (target >= 300) throw new BridgeError(`Prices are bad right now: paying with ${coin.symbol} would cost ${pct}% extra. Please try again in a few minutes, or pay with Bitcoin Cash.`, 503, `fee share ${pct}%`);
+    throw new BridgeError(`This invoice is too small to pay with ${coin.symbol}: network fees would add ${pct}%. Please pay with Bitcoin Cash instead.`);
   }
 
   // 2. Open the order. The Router sets its own minimum from a fresh price, so check it covers the invoice.
@@ -205,11 +215,38 @@ export async function checkOrder(order, tools = callTool) {
   return { order: { ...order, state: 'paid' }, status, paid: await invoices.get(inv.id) };
 }
 
+// ---------- what NEAR Intents has received at the deposit address ----------
+const NEAR_STATUS_URL = 'https://1click.chaindefuser.com/v0/status';
+const nearCache = new Map(); // deposit address -> { at, data }
+export function readNearStatus(j) {
+  const s = j?.swapDetails || {};
+  const deadline = Date.parse(j?.quoteResponse?.quoteRequest?.deadline || '');
+  return {
+    status: String(j?.status || ''),
+    deposited: s.depositedAmountFormatted || null,
+    needed: j?.quoteResponse?.quote?.amountInFormatted || null,
+    refunded: s.refundedAmountFormatted && s.refundedAmountFormatted !== '0' ? s.refundedAmountFormatted : null,
+    refundAt: Number.isFinite(deadline) ? deadline : null,
+  };
+}
+export async function nearDeposit(depositAddress, fetchImpl = fetch) {
+  const have = nearCache.get(depositAddress);
+  if (have && Date.now() - have.at < STATUS_TTL) return have.data;
+  try {
+    const res = await fetchImpl(`${NEAR_STATUS_URL}?depositAddress=${encodeURIComponent(depositAddress)}`, { signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) return have?.data ?? null;
+    const data = readNearStatus(await res.json());
+    nearCache.set(depositAddress, { at: Date.now(), data });
+    return data;
+  } catch { return have?.data ?? null; }
+}
+
 export async function orderForInvoice(invoiceId, tools = callTool) {
   const order = await bridgeOrders.latestForInvoice(invoiceId);
   if (!order) return null;
   const r = await checkOrder(order, tools);
-  return { ...r, view: view(r.order), meaning: r.status?.meaning || '' };
+  const near = r.order.state === 'paid' ? null : await nearDeposit(r.order.deposit_address);
+  return { ...r, view: view(r.order), meaning: r.status?.meaning || '', near };
 }
 
 // Checks every open order now and then, so the payer can close the page after sending.

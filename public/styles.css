@@ -488,3 +488,4 @@ button, input, select { font: inherit; color: inherit; }
 .choice-arrow { flex: none; color: var(--purple-text); }
 .back-link { font-size: 15px; }
 #pay-msg:empty { display: none; }
+.bridge-howto { font-size: 15px; line-height: 1.45; padding: 12px 14px; border-radius: 14px; background: var(--purple-soft); color: var(--ink); margin-top: -4px; }
