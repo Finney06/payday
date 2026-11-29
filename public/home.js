@@ -118,27 +118,14 @@
     else play();
   }
 
-  // ---------- hackathon banner + demo amount (from /api/config) ----------
+  // ---------- demo amount (from /api/config) ----------
   async function loadConfig() {
     let cfg;
     try { cfg = await (await fetch('/api/config')).json(); } catch { return; }
-    if (cfg.slidesUrl) {
-      const a = $('slides-link');
-      // The deck lives at /slides/ on this site; a slidesUrl from the server overrides it.
-      a.href = cfg.slidesUrl;
-    }
-    if (cfg.repoUrl) $('repo-link').href = cfg.repoUrl;
-    if (cfg.emberAddress) {
-      $('ember-address').textContent = cfg.emberAddress;
-      $('ember-address').title = cfg.emberAddress;
-      $('ember-row').classList.remove('hidden');
-    }
     if (cfg.demoCents) {
       $('demo-amount').textContent = cfg.demoCents < 100 ? `${cfg.demoCents}¢` : money(cfg.demoCents / 100, 'USD');
     }
   }
-  $('slides-link').addEventListener('click', (e) => { if (e.currentTarget.getAttribute('aria-disabled')) e.preventDefault(); });
-  $('ember-copy').addEventListener('click', (e) => copyText($('ember-address').textContent, e.currentTarget));
 
   // ---------- invoice form + live preview ----------
   const form = $('invoice-form');

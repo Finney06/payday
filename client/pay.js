@@ -353,11 +353,14 @@ async function load() {
   render();
   // A phone may have reloaded this page while the payer was in their wallet: carry on where they left off.
   const pairing = loadPairing(invoiceId);
+  // Came from the home page's "Connect wallet" button: show the wallet QR straight away.
+  const autoConnect = new URLSearchParams(location.search).get('connect') === '1';
+  if (autoConnect) history.replaceState(null, '', location.pathname);
   if (pairing && invoice.status === 'paid') forgetPairing(invoiceId);
   else if (pairing) {
     if (pairing.method) selectMethod(pairing.method);
     startPayment();
-  }
+  } else if (autoConnect && invoice.status !== 'paid') startPayment();
   try { rates = await (await fetch('/api/rates')).json(); render(); } catch { /* optional */ }
 }
 load();

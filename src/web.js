@@ -59,7 +59,8 @@ export function createWeb({ getBotUsername, onPaid, onAlert, onActivity }) {
   }));
 
   // "Try it": a fresh 5-cent invoice for each visitor (judges), paid to Finney's wallet.
-  app.get('/try', async (_req, res) => {
+  // "/try?connect=1" (the home page's Connect wallet button) opens the wallet QR straight away.
+  app.get('/try', async (req, res) => {
     const addr = normalizeAddress(config.demoAddress);
     if (!addr) return res.status(503).send('Demo is not configured yet.');
     const inv = await invoices.create({
@@ -67,7 +68,7 @@ export function createWeb({ getBotUsername, onPaid, onAlert, onActivity }) {
       client: 'You', description: 'Payday demo payment',
       amountCents: config.demoCents, inputAmount: config.demoCents / 100, inputCurrency: 'USD',
     });
-    res.redirect(302, `/pay/${inv.id}`);
+    res.redirect(302, `/pay/${inv.id}${req.query.connect === '1' ? '?connect=1' : ''}`);
   });
 
   app.get('/api/rates', async (_req, res) => {
