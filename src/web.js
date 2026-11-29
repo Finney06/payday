@@ -8,6 +8,7 @@ import { getRates, toUsdCents } from './rates.js';
 import { chain } from './chain.js';
 import { quoteBch, submitPayment } from './payments.js';
 import { plainQuote, bip21, checkPlain, startPlainWatcher } from './plain.js';
+import { publicCoins, openOrder, orderForInvoice, startBridgeWatcher } from './bridge.js';
 import { renderInvoicePng, renderInvoicePdf } from './invoice-image.js';
 import { readFileSync } from 'node:fs';
 
@@ -47,7 +48,10 @@ function publicInvoice(inv) {
 export function createWeb({ getBotUsername, onPaid, onAlert, onActivity }) {
   const app = express();
   app.disable('x-powered-by');
-  if (process.env.NODE_ENV !== 'test') startPlainWatcher((inv) => onPaid?.(inv));
+  if (process.env.NODE_ENV !== 'test') {
+    startPlainWatcher((inv) => onPaid?.(inv));
+    startBridgeWatcher({ onPaid: (inv) => onPaid?.(inv), onAlert: (text, key) => onAlert?.(text, key) });
+  }
   app.use(express.json({ limit: '20kb' }));
 
   app.get('/health', (_req, res) => res.json({ ok: true }));
@@ -173,6 +177,41 @@ export function createWeb({ getBotUsername, onPaid, onAlert, onActivity }) {
       if (paid) onPaid?.(paid);
       res.json(publicInvoice(paid || await invoices.get(inv.id)));
     } catch (e) { res.status(502).json({ error: e.message }); }
+  });
+
+  // Pay with USDT or USDC from another network, through Cash Bridge (src/bridge.js).
+  app.get('/api/bridge/coins', (_req, res) => res.json(publicCoins()));
+
+  app.post('/api/invoice/:id/bridge', async (req, res) => {
+    const inv = await invoices.get(req.params.id);
+    if (!inv) return res.status(404).json({ error: 'Invoice not found' });
+    const { coin, refund } = req.body || {};
+    try {
+      const order = await openOrder(inv, String(coin || ''), String(refund || '').slice(0, 120));
+      onActivity?.(`🌉 Pay with USDT/USDC started: ${order.coin.symbol} on ${order.coin.network}, sending ${order.sendAmount} for ${(inv.amount_cents / 100).toFixed(2)} dollars`, `bridge-open:${order.orderId}`);
+      res.json(order);
+    } catch (e) {
+      const status = e.status || 500;
+      if (status >= 500) {
+        console.error('bridge open failed', inv.id, e.message);
+        onAlert?.(`Pay with USDT/USDC failed to open
+Invoice: ${inv.id} (${config.baseUrl}/pay/${inv.id})
+Coin: ${coin}
+Error: ${e.message}`, `bridge-open:${inv.id}:${e.message}`);
+      }
+      res.status(status).json({ error: e.message });
+    }
+  });
+
+  app.get('/api/invoice/:id/bridge', async (req, res) => {
+    const inv = await invoices.get(req.params.id);
+    if (!inv) return res.status(404).json({ error: 'Invoice not found' });
+    try {
+      const r = await orderForInvoice(inv.id);
+      if (!r) return res.status(404).json({ error: 'No USDT/USDC payment started for this invoice' });
+      if (r.paid) onPaid?.(r.paid);
+      res.json({ order: r.view, meaning: r.meaning, invoice: publicInvoice(r.paid || await invoices.get(inv.id)) });
+    } catch (e) { res.status(e.status || 502).json({ error: e.message }); }
   });
 
   app.post('/api/invoice/:id/submit', async (req, res) => {

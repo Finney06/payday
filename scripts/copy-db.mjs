@@ -25,6 +25,7 @@ const to = connect(NEW_DB_URL);
 const TABLES = [
   { name: 'freelancers', key: 'chat_id' },
   { name: 'invoices', key: 'id' },
+  { name: 'bridge_orders', key: 'order_id' },
 ];
 
 try {

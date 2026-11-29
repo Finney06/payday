@@ -88,6 +88,40 @@
           <p id="seg-hint" class="seg-hint">No ParyonUSD? Pick <b>Bitcoin Cash</b>.</p>
           <p class="send-line"><span>You'll send</span><b id="send-amount"></b></p>
           <button id="pay-btn" class="btn block" type="button">Connect wallet &amp; pay</button>
+          <button id="bridge-btn" class="btn block secondary" type="button">No Bitcoin Cash? Pay with USDT or USDC</button>
+
+          <!-- Pay with USDT or USDC from another network, changed into ParyonUSD by Cash Bridge -->
+          <div id="bridge-panel" class="wallet hidden">
+            <div id="bridge-pick" class="bridge-step">
+              <p class="bridge-title">Pay with USDT or USDC</p>
+              <p class="bridge-help">Send dollars from your wallet or exchange (Binance, Coinbase, Bybit…). <a href="https://www.cashbridge.space" target="_blank" rel="noopener">Cash Bridge</a> changes them into dollars on Bitcoin Cash for <b id="bridge-payee"></b>. Network fees add about 3%.</p>
+              <span class="label" id="bridge-coins-label">1. What are you sending?</span>
+              <div class="seg bridge-coins" id="bridge-coins" role="group" aria-labelledby="bridge-coins-label"></div>
+              <div class="field">
+                <label for="bridge-refund">2. Your <span id="bridge-refund-coin">USDT</span> address, for refunds</label>
+                <input class="input mono" id="bridge-refund" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="0x…" aria-describedby="bridge-refund-hint">
+                <span class="hint" id="bridge-refund-hint">If anything goes wrong, your money comes back here. Paying from an exchange? Use your exchange's deposit address for this coin and network.</span>
+              </div>
+              <p id="bridge-error" class="form-error" role="alert"></p>
+              <button id="bridge-go" class="btn block" type="button">Get payment address</button>
+            </div>
+            <div id="bridge-send" class="bridge-step hidden">
+              <p class="send-line"><span>Send exactly</span><b id="bridge-amount" class="mono"></b></p>
+              <p class="bridge-fee" id="bridge-fee"></p>
+              <p class="bridge-net">Only on <b id="bridge-network"></b>. Coins sent on any other network are lost.</p>
+              <div id="bridge-qr" class="qr plain-qr" role="img" aria-label="QR code of the payment address"></div>
+              <p class="plain-address mono" id="bridge-address"></p>
+              <div class="plain-copy">
+                <button id="bridge-copy-amount" class="btn secondary" type="button">Copy amount</button>
+                <button id="bridge-copy-address" class="btn secondary" type="button">Copy address</button>
+              </div>
+              <p class="center small muted">Send within <b id="bridge-left">30 minutes</b>. This address is for this one payment. If your exchange takes its fee out of the amount, add the fee so the full amount arrives.</p>
+              <div class="spinner-row" id="bridge-spin"><span class="spinner" aria-hidden="true"></span></div>
+              <p class="center small muted" id="bridge-msg" aria-live="polite">Waiting for your payment… This page updates by itself.</p>
+              <a id="bridge-track" class="btn block quiet" target="_blank" rel="noopener">Track it on NEAR Intents</a>
+            </div>
+            <button id="bridge-back" class="btn block quiet" type="button">Back</button>
+          </div>
 
           <div id="wallet-panel" class="wallet hidden">
             <ol class="progress" aria-hidden="true"><li>1. Connect</li><li>2. Approve</li><li>3. Paid</li></ol>

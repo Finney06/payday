@@ -80,3 +80,24 @@ export const invoices = {
     return (await db.run(`DELETE FROM invoices WHERE id = ? AND chat_id = ? AND status = 'unpaid'`, [id, chatId])) === 1;
   },
 };
+
+// Cash Bridge orders for "Pay with USDT or USDC" (see src/bridge.js).
+export const bridgeOrders = {
+  async create(o) {
+    await db.run(
+      `INSERT INTO bridge_orders (order_id, invoice_id, order_token, coin, send_amount, deposit_address,
+         refund_address, min_out_cents, since_height, state, send_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [o.orderId, o.invoiceId, o.orderToken, o.coin, o.sendAmount, o.depositAddress, o.refundAddress,
+        o.minOutCents, o.sinceHeight, o.state || 'awaiting_deposit', o.sendBy, now()]);
+    return bridgeOrders.get(o.orderId);
+  },
+  get: (orderId) => db.get('SELECT * FROM bridge_orders WHERE order_id = ?', [orderId]),
+  latestForInvoice: (invoiceId) =>
+    db.get('SELECT * FROM bridge_orders WHERE invoice_id = ? ORDER BY created_at DESC LIMIT 1', [invoiceId]),
+  // Orders still worth watching: opened since `sinceMs`, not finished, for an invoice that is still unpaid.
+  watchable: (sinceMs) => db.all(
+    `SELECT b.* FROM bridge_orders b JOIN invoices i ON i.id = b.invoice_id
+     WHERE b.created_at >= ? AND i.status = 'unpaid' AND b.state NOT IN ('paid', 'refunded', 'failed')`, [sinceMs]),
+  setState: (orderId, state) => db.run('UPDATE bridge_orders SET state = ? WHERE order_id = ?', [state, orderId]),
+};

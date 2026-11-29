@@ -467,3 +467,12 @@ button, input, select { font: inherit; color: inherit; }
 .email-actions { display: grid; gap: 10px; }
 .seg-hint { margin: -4px 2px 0; font-size: 14.5px; line-height: 1.4; color: var(--muted); }
 .plain-qr:hover { border-color: var(--line); }
+
+/* Pay with USDT or USDC (Cash Bridge) */
+.bridge-step { display: grid; gap: 16px; }
+.bridge-title { font-size: 19px; font-weight: 600; }
+.bridge-help { font-size: 15px; line-height: 1.45; color: var(--muted); margin-top: -8px; }
+.bridge-coins { margin-top: -8px; }
+.bridge-coins button:disabled .seg-sub { color: var(--faint); }
+.bridge-net { font-size: 15px; line-height: 1.4; text-align: center; padding: 10px 14px; border-radius: 14px; background: var(--yellow-soft); color: var(--ink); }
+.bridge-fee { font-size: 14.5px; color: var(--muted); text-align: center; margin-top: -8px; }

@@ -24,4 +24,20 @@ export const SCHEMA = (big, real) => [
   )`,
   'CREATE INDEX IF NOT EXISTS invoices_by_chat ON invoices(chat_id, created_at)',
   'CREATE UNIQUE INDEX IF NOT EXISTS invoices_txid ON invoices(txid)',
+  // "Pay with USDT or USDC": one row per Cash Bridge order a payer opened for an invoice.
+  `CREATE TABLE IF NOT EXISTS bridge_orders (
+    order_id        TEXT PRIMARY KEY,
+    invoice_id      TEXT NOT NULL,
+    order_token     TEXT NOT NULL,
+    coin            TEXT NOT NULL,
+    send_amount     TEXT NOT NULL,
+    deposit_address TEXT NOT NULL,
+    refund_address  TEXT NOT NULL,
+    min_out_cents   INTEGER NOT NULL,
+    since_height    ${big},
+    state           TEXT NOT NULL DEFAULT 'awaiting_deposit',
+    send_by         ${big} NOT NULL,
+    created_at      ${big} NOT NULL
+  )`,
+  'CREATE INDEX IF NOT EXISTS bridge_by_invoice ON bridge_orders(invoice_id, created_at)',
 ];

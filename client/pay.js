@@ -56,6 +56,7 @@ function setStep(step, message = '') {
   $('pay-btn').classList.toggle('hidden', step !== 'idle' && step !== 'error');
   $('pay-btn').textContent = step === 'error' ? 'Try again' : 'Connect wallet & pay';
   $('plain-btn').classList.toggle('hidden', step !== 'idle' && step !== 'error');
+  $('bridge-btn').classList.toggle('hidden', step !== 'idle' && step !== 'error');
   $('wallet-panel').classList.toggle('hidden', step !== 'pairing' && step !== 'working');
   $('qr-wrap').classList.toggle('hidden', step !== 'pairing');
   $('cancel-btn').classList.toggle('hidden', step !== 'pairing' && step !== 'working');
@@ -219,7 +220,7 @@ let plainTimer = null, plainInfo = null;
 const trimBch = (s) => String(s).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
 function showPlain(on) {
   $('plain-panel').classList.toggle('hidden', !on);
-  for (const id of ['pay-btn', 'plain-btn', 'pay-msg']) $(id).classList.toggle('hidden', on);
+  for (const id of ['pay-btn', 'plain-btn', 'bridge-btn', 'pay-msg']) $(id).classList.toggle('hidden', on);
   $('send-amount').parentElement.classList.toggle('hidden', on);
   $('seg-hint').classList.toggle('hidden', on);
   $('seg').querySelectorAll('button').forEach((b) => { b.disabled = on; });
@@ -266,6 +267,144 @@ async function checkPlainNow() {
   } catch { /* offline for a moment: keep waiting */ }
 }
 $('plain-btn').addEventListener('click', startPlain);
+
+// ---------- pay with USDT or USDC (Cash Bridge changes it into ParyonUSD) ----------
+let coins = null, bridgeCoin = null, bridgeOrder = null, bridgeTimer = null, bridgeClock = null;
+const REFUND_HINT = { 'Tron (TRC-20)': 'T…', Solana: 'Your Solana address' };
+const bridgeWaiting = (state) => state === 'awaiting_deposit' || state === 'not_started';
+function showBridge(on) {
+  if (busy) return;
+  $('bridge-panel').classList.toggle('hidden', !on);
+  for (const id of ['pay-btn', 'plain-btn', 'bridge-btn', 'pay-msg', 'seg', 'seg-label', 'seg-hint']) $(id).classList.toggle('hidden', on);
+  $('send-amount').parentElement.classList.toggle('hidden', on);
+  if (!on) stopBridge();
+}
+function stopBridge() {
+  clearInterval(bridgeTimer); clearInterval(bridgeClock);
+  bridgeTimer = bridgeClock = null;
+}
+function pickCoin(c) {
+  bridgeCoin = c;
+  $('bridge-coins').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.coin === c.id)));
+  $('bridge-refund-coin').textContent = `${c.symbol} (${c.network})`;
+  $('bridge-refund').placeholder = REFUND_HINT[c.network] || '0x…';
+  $('bridge-error').textContent = '';
+}
+async function openBridge() {
+  showBridge(true);
+  $('bridge-payee').textContent = invoice.payeeName;
+  $('bridge-pick').classList.remove('hidden');
+  $('bridge-send').classList.add('hidden');
+  if (coins) return;
+  try { coins = await (await fetch('/api/bridge/coins')).json(); } catch {
+    $('bridge-error').textContent = 'Could not load the payment options. Check your internet and try again.';
+    return;
+  }
+  $('bridge-coins').innerHTML = '';
+  const tooSmall = (c) => c.minUsd && invoice.amountCents < c.minUsd * 100;
+  for (const c of coins) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.dataset.coin = c.id; b.disabled = !!tooSmall(c); b.setAttribute('aria-pressed', 'false');
+    b.innerHTML = '<span class="seg-title"></span><span class="seg-sub"></span>';
+    b.querySelector('.seg-title').textContent = c.symbol;
+    b.querySelector('.seg-sub').textContent = tooSmall(c) ? `${c.network} · from ${c.minUsd}` : c.network;
+    b.addEventListener('click', () => pickCoin(c));
+    $('bridge-coins').append(b);
+  }
+  const first = coins.find((c) => !tooSmall(c));
+  if (first) pickCoin(first);
+}
+async function startBridge() {
+  if (!bridgeCoin) { $('bridge-error').textContent = 'Pick what you are sending.'; return; }
+  const refund = $('bridge-refund').value.trim();
+  if (!refund) {
+    $('bridge-error').textContent = `Paste your ${bridgeCoin.symbol} address on ${bridgeCoin.network}, so a refund can reach you.`;
+    $('bridge-refund').focus();
+    return;
+  }
+  const btn = $('bridge-go');
+  btn.disabled = true; btn.textContent = 'Getting your payment address…';
+  $('bridge-error').textContent = '';
+  try {
+    const r = await fetch(`/api/invoice/${invoiceId}/bridge`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ coin: bridgeCoin.id, refund }) });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || 'Could not get a payment address. Please try again.');
+    await showBridgeOrder(data);
+  } catch (e) {
+    report(e, false);
+    $('bridge-error').textContent = /failed to fetch|networkerror|load failed/i.test(e.message) ? 'Connection problem. Check your internet and try again.' : e.message;
+  } finally {
+    btn.disabled = false; btn.textContent = 'Get payment address';
+  }
+}
+async function showBridgeOrder(order, meaning = '') {
+  bridgeOrder = order;
+  if ($('bridge-panel').classList.contains('hidden')) showBridge(true);
+  $('bridge-pick').classList.add('hidden');
+  $('bridge-send').classList.remove('hidden');
+  $('bridge-amount').textContent = `${order.sendAmount} ${order.coin.symbol}`;
+  $('bridge-network').textContent = order.coin.network;
+  const feeCents = Math.round(parseFloat(order.sendAmount) * 100) - invoice.amountCents;
+  $('bridge-fee').textContent = feeCents > 0 ? usd(invoice.amountCents) + ' for the invoice, plus about ' + usd(feeCents) + ' in network fees.' : '';
+  $('bridge-address').textContent = order.depositAddress;
+  $('bridge-qr').innerHTML = await QRCode.toString(order.depositAddress, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
+  $('bridge-track').href = order.track;
+  renderBridgeState(order.state, meaning);
+  stopBridge();
+  bridgeTimer = setInterval(pollBridge, 8000);
+  bridgeClock = setInterval(() => renderBridgeState(bridgeOrder.state), 15000);
+}
+function renderBridgeState(state, meaning = '') {
+  const waiting = bridgeWaiting(state);
+  const left = bridgeOrder.sendBy - Date.now();
+  const expired = waiting && left <= 0;
+  $('bridge-left').textContent = left > 120000 ? `${Math.floor(left / 60000)} minutes` : 'a minute or two';
+  $('bridge-spin').classList.toggle('hidden', expired || state === 'refunded');
+  let msg;
+  if (state === 'refunded') msg = 'Cash Bridge sent your money back to your refund address. Nothing was paid. Tap Back to try again.';
+  else if (expired) msg = "This address has expired. Don't send anything to it. Tap Back to get a new one.";
+  else if (waiting) msg = 'Waiting for your payment… This page updates by itself.';
+  else msg = `Cash Bridge has your payment and is changing it into dollars for ${invoice.payeeName}. This takes about 3 minutes, and you can close this page.` + (meaning ? ` (${meaning})` : '');
+  $('bridge-msg').textContent = msg;
+  for (const id of ['bridge-copy-amount', 'bridge-copy-address']) $(id).disabled = expired;
+  $('bridge-qr').classList.toggle('hidden', expired);
+}
+async function pollBridge() {
+  try {
+    const r = await fetch(`/api/invoice/${invoiceId}/bridge`);
+    if (!r.ok) return;
+    const data = await r.json();
+    bridgeOrder = data.order;
+    if (data.invoice?.status === 'paid') { stopBridge(); showBridge(false); invoice = data.invoice; render(); return; }
+    renderBridgeState(data.order.state, data.meaning);
+  } catch { /* offline for a moment: keep waiting */ }
+}
+// A payer who reloads (or comes back on another device) while a USDT/USDC payment is open sees it again.
+async function resumeBridge() {
+  try {
+    const r = await fetch(`/api/invoice/${invoiceId}/bridge`);
+    if (!r.ok) return;
+    const data = await r.json();
+    if (data.invoice?.status === 'paid') { invoice = data.invoice; render(); return; }
+    const o = data.order;
+    if (o.state === 'refunded' || (bridgeWaiting(o.state) && o.sendBy < Date.now())) return;
+    $('bridge-payee').textContent = invoice.payeeName;
+    await showBridgeOrder(o, data.meaning);
+  } catch { /* no open payment */ }
+}
+$('bridge-btn').addEventListener('click', openBridge);
+$('bridge-go').addEventListener('click', startBridge);
+$('bridge-back').addEventListener('click', () => {
+  const sending = !$('bridge-send').classList.contains('hidden');
+  if (sending && bridgeOrder && !bridgeWaiting(bridgeOrder.state) && bridgeOrder.state !== 'refunded') {
+    $('bridge-msg').textContent = 'Your payment is on its way, so this page is staying here until it lands.';
+    return;
+  }
+  showBridge(false);
+  setStep('idle', 'Works with Paytaca, Selene, Cashonize and other WizardConnect wallets.');
+});
+$('bridge-copy-amount').addEventListener('click', (e) => bridgeOrder && copyText(bridgeOrder.sendAmount, e.currentTarget, 'Copy amount'));
+$('bridge-copy-address').addEventListener('click', (e) => bridgeOrder && copyText(bridgeOrder.depositAddress, e.currentTarget, 'Copy address'));
 
 // ---------- share the receipt (image or PDF) ----------
 $('share-receipt').addEventListener('click', () => {
@@ -361,6 +500,7 @@ async function load() {
     if (pairing.method) selectMethod(pairing.method);
     startPayment();
   } else if (autoConnect && invoice.status !== 'paid') startPayment();
+  else if (invoice.status !== 'paid') resumeBridge();
   try { rates = await (await fetch('/api/rates')).json(); render(); } catch { /* optional */ }
 }
 load();
