@@ -56,7 +56,7 @@ function setStep(step, message = '') {
   $('pay-btn').classList.toggle('hidden', step !== 'idle' && step !== 'error');
   $('pay-btn').textContent = step === 'error' ? 'Try again' : 'Connect wallet & pay';
   $('plain-btn').classList.toggle('hidden', step !== 'idle' && step !== 'error');
-  $('bridge-btn').classList.toggle('hidden', step !== 'idle' && step !== 'error');
+  $('bch-back').classList.toggle('hidden', (step !== 'idle' && step !== 'error') || isSmall());
   $('wallet-panel').classList.toggle('hidden', step !== 'pairing' && step !== 'working');
   $('qr-wrap').classList.toggle('hidden', step !== 'pairing');
   $('cancel-btn').classList.toggle('hidden', step !== 'pairing' && step !== 'working');
@@ -220,7 +220,8 @@ let plainTimer = null, plainInfo = null;
 const trimBch = (s) => String(s).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
 function showPlain(on) {
   $('plain-panel').classList.toggle('hidden', !on);
-  for (const id of ['pay-btn', 'plain-btn', 'bridge-btn', 'pay-msg']) $(id).classList.toggle('hidden', on);
+  for (const id of ['pay-btn', 'plain-btn', 'pay-msg']) $(id).classList.toggle('hidden', on);
+  $('bch-back').classList.toggle('hidden', on || isSmall());
   $('send-amount').parentElement.classList.toggle('hidden', on);
   $('seg-hint').classList.toggle('hidden', on);
   $('seg').querySelectorAll('button').forEach((b) => { b.disabled = on; });
@@ -268,6 +269,24 @@ async function checkPlainNow() {
 }
 $('plain-btn').addEventListener('click', startPlain);
 
+// ---------- step 1: how would you like to pay? ----------
+// Under $1, USDT/USDC fees would be more than 10%, so small invoices (the 5¢ demo) go straight to Bitcoin Cash.
+const isSmall = () => !!invoice && invoice.amountCents < 100;
+function showChooser() {
+  if (isSmall()) return showBch();
+  $('choose-box').classList.remove('hidden');
+  $('bch-box').classList.add('hidden');
+  $('bridge-panel').classList.add('hidden');
+}
+function showBch() {
+  $('choose-box').classList.add('hidden');
+  $('bridge-panel').classList.add('hidden');
+  $('bch-box').classList.remove('hidden');
+  $('bch-back').classList.toggle('hidden', isSmall());
+}
+$('choose-bch').addEventListener('click', showBch);
+$('bch-back').addEventListener('click', () => { cancel(); showChooser(); });
+
 // ---------- pay with USDT or USDC (Cash Bridge changes it into ParyonUSD) ----------
 let coins = null, bridgeCoin = null, bridgeOrder = null, bridgeTimer = null, bridgeClock = null;
 const REFUND_HINT = { 'Tron (TRC-20)': 'T…', Solana: 'Your Solana address' };
@@ -275,8 +294,8 @@ const bridgeWaiting = (state) => state === 'awaiting_deposit' || state === 'not_
 function showBridge(on) {
   if (busy) return;
   $('bridge-panel').classList.toggle('hidden', !on);
-  for (const id of ['pay-btn', 'plain-btn', 'bridge-btn', 'pay-msg', 'seg', 'seg-label', 'seg-hint']) $(id).classList.toggle('hidden', on);
-  $('send-amount').parentElement.classList.toggle('hidden', on);
+  $('choose-box').classList.toggle('hidden', on);
+  $('bch-box').classList.add('hidden');
   if (!on) stopBridge();
 }
 function stopBridge() {
@@ -307,7 +326,7 @@ async function openBridge() {
     b.type = 'button'; b.dataset.coin = c.id; b.disabled = !!tooSmall(c); b.setAttribute('aria-pressed', 'false');
     b.innerHTML = '<span class="seg-title"></span><span class="seg-sub"></span>';
     b.querySelector('.seg-title').textContent = c.symbol;
-    b.querySelector('.seg-sub').textContent = tooSmall(c) ? `${c.network} · from ${c.minUsd}` : c.network;
+    b.querySelector('.seg-sub').textContent = tooSmall(c) ? `${c.network} · from $${c.minUsd}` : c.network;
     b.addEventListener('click', () => pickCoin(c));
     $('bridge-coins').append(b);
   }
@@ -401,7 +420,7 @@ $('bridge-back').addEventListener('click', () => {
     return;
   }
   showBridge(false);
-  setStep('idle', 'Works with Paytaca, Selene, Cashonize and other WizardConnect wallets.');
+  showChooser();
 });
 $('bridge-copy-amount').addEventListener('click', (e) => bridgeOrder && copyText(bridgeOrder.sendAmount, e.currentTarget, 'Copy amount'));
 $('bridge-copy-address').addEventListener('click', (e) => bridgeOrder && copyText(bridgeOrder.depositAddress, e.currentTarget, 'Copy address'));
@@ -492,15 +511,16 @@ async function load() {
   render();
   // A phone may have reloaded this page while the payer was in their wallet: carry on where they left off.
   const pairing = loadPairing(invoiceId);
-  // Came from the home page's "Connect wallet" button: show the wallet QR straight away.
+  // Came from the home page's "Try it" button: show the wallet QR straight away.
   const autoConnect = new URLSearchParams(location.search).get('connect') === '1';
   if (autoConnect) history.replaceState(null, '', location.pathname);
   if (pairing && invoice.status === 'paid') forgetPairing(invoiceId);
   else if (pairing) {
+    showBch();
     if (pairing.method) selectMethod(pairing.method);
     startPayment();
-  } else if (autoConnect && invoice.status !== 'paid') startPayment();
-  else if (invoice.status !== 'paid') resumeBridge();
+  } else if (autoConnect && invoice.status !== 'paid') { showBch(); startPayment(); }
+  else if (invoice.status !== 'paid') { showChooser(); resumeBridge(); }
   try { rates = await (await fetch('/api/rates')).json(); render(); } catch { /* optional */ }
 }
 load();

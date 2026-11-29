@@ -476,3 +476,15 @@ button, input, select { font: inherit; color: inherit; }
 .bridge-coins button:disabled .seg-sub { color: var(--faint); }
 .bridge-net { font-size: 15px; line-height: 1.4; text-align: center; padding: 10px 14px; border-radius: 14px; background: var(--yellow-soft); color: var(--ink); }
 .bridge-fee { font-size: 14.5px; color: var(--muted); text-align: center; margin-top: -8px; }
+
+/* Pay box, step 1: how would you like to pay? */
+.choose, .bch-box { display: grid; gap: 12px; }
+.choose > .label { margin-bottom: 2px; }
+.choice { appearance: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; padding: 16px 16px 16px 18px; border-radius: 18px; border: 1.5px solid var(--line-strong); background: var(--surface); color: var(--ink); font: inherit; }
+.choice:hover { border-color: var(--purple-text); background: var(--purple-soft); }
+.choice:focus-visible { outline: none; border-color: var(--purple-text); box-shadow: 0 0 0 4px color-mix(in srgb, var(--purple) 22%, transparent); }
+.choice-title { display: block; font-weight: 600; font-size: 17px; line-height: 1.3; }
+.choice-sub { display: block; font-size: 14px; color: var(--muted); line-height: 1.35; margin-top: 2px; }
+.choice-arrow { flex: none; color: var(--purple-text); }
+.back-link { font-size: 15px; }
+#pay-msg:empty { display: none; }

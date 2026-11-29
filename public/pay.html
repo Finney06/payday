@@ -74,33 +74,81 @@
 
         <!-- Unpaid: choose how to pay -->
         <div id="pay-box" class="stub">
-          <span class="label" id="seg-label">Pay with</span>
-          <div class="seg" id="seg" role="group" aria-labelledby="seg-label">
-            <button type="button" data-method="PUSD" aria-pressed="true">
-              <span class="seg-title">Dollars</span>
-              <span class="seg-sub">ParyonUSD stablecoin</span>
+          <!-- Step 1: one question. Small invoices (the 5¢ demo) skip it and go straight to Bitcoin Cash. -->
+          <div id="choose-box" class="choose">
+            <span class="label">How would you like to pay?</span>
+            <button id="choose-bch" class="choice" type="button">
+              <span><span class="choice-title">Bitcoin Cash wallet</span><span class="choice-sub">Paytaca, Selene, Cashonize</span></span>
+              <svg class="choice-arrow" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 4.5 13 10l-5.5 5.5"/></svg>
             </button>
-            <button type="button" data-method="BCH" aria-pressed="false">
-              <span class="seg-title">Bitcoin Cash</span>
-              <span class="seg-sub">BCH at today's rate</span>
+            <button id="bridge-btn" class="choice" type="button">
+              <span><span class="choice-title">USDT or USDC</span><span class="choice-sub">From Binance, Bybit, MetaMask or any wallet</span></span>
+              <svg class="choice-arrow" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 4.5 13 10l-5.5 5.5"/></svg>
             </button>
           </div>
-          <p id="seg-hint" class="seg-hint">No ParyonUSD? Pick <b>Bitcoin Cash</b>.</p>
-          <p class="send-line"><span>You'll send</span><b id="send-amount"></b></p>
-          <button id="pay-btn" class="btn block" type="button">Connect wallet &amp; pay</button>
-          <button id="bridge-btn" class="btn block secondary" type="button">No Bitcoin Cash? Pay with USDT or USDC</button>
 
-          <!-- Pay with USDT or USDC from another network, changed into ParyonUSD by Cash Bridge -->
+          <!-- Bitcoin Cash: ParyonUSD or BCH from a WizardConnect wallet, or a plain QR code -->
+          <div id="bch-box" class="bch-box hidden">
+            <span class="label" id="seg-label">Pay with</span>
+            <div class="seg" id="seg" role="group" aria-labelledby="seg-label">
+              <button type="button" data-method="PUSD" aria-pressed="true">
+                <span class="seg-title">Dollars</span>
+                <span class="seg-sub">ParyonUSD stablecoin</span>
+              </button>
+              <button type="button" data-method="BCH" aria-pressed="false">
+                <span class="seg-title">Bitcoin Cash</span>
+                <span class="seg-sub">BCH at today's rate</span>
+              </button>
+            </div>
+            <p id="seg-hint" class="seg-hint">No ParyonUSD? Pick <b>Bitcoin Cash</b>.</p>
+            <p class="send-line"><span>You'll send</span><b id="send-amount"></b></p>
+            <button id="pay-btn" class="btn block" type="button">Connect wallet &amp; pay</button>
+
+            <div id="wallet-panel" class="wallet hidden">
+              <ol class="progress" aria-hidden="true"><li>1. Connect</li><li>2. Approve</li><li>3. Paid</li></ol>
+              <div id="qr-wrap">
+                <button id="qr" class="qr" type="button" title="Copy wallet link" aria-label="QR code for your wallet. Scan it, or select it to copy the wallet link."></button>
+                <p class="qr-help" id="qr-help">In Paytaca, open <b>WizardConnect</b>, then scan this code. Wallet on this computer? Copy the link and paste it there.</p>
+                <button id="copy-link" class="btn block hidden" type="button" aria-live="polite">Copy wallet link</button>
+                <a id="open-wallet" class="btn quiet hidden">Using another wallet? Open it</a>
+              </div>
+              <div class="spinner-row"><span class="spinner" aria-hidden="true"></span></div>
+            </div>
+
+            <div id="plain-panel" class="wallet hidden">
+              <div id="plain-qr" class="qr plain-qr" role="img" aria-label="QR code with the address and exact amount"></div>
+              <p class="qr-help">Wallet on another device? <b>Scan this code</b> with any Bitcoin Cash wallet. Wallet on this device? <b>Open it</b> below, or copy the amount and address.</p>
+              <p class="send-line"><span>Exact amount</span><b id="plain-amount" class="mono"></b></p>
+              <p class="plain-address mono" id="plain-address"></p>
+              <div class="plain-copy">
+                <button id="plain-copy-amount" class="btn secondary" type="button">Copy amount</button>
+                <button id="plain-copy-address" class="btn secondary" type="button">Copy address</button>
+              </div>
+              <a id="plain-open" class="btn block">Open in my wallet</a>
+              <p id="plain-web" class="center small muted hidden">Using a web wallet like Cashonize? Copy the amount and address, or go back and use Connect wallet &amp; pay.</p>
+              <p class="center small muted">Send exactly this amount. It's set for this invoice, so Payday knows it's yours.</p>
+              <div class="spinner-row"><span class="spinner" aria-hidden="true"></span></div>
+              <p class="center small muted" id="plain-msg" aria-live="polite">Waiting for your payment…</p>
+              <button id="plain-back" class="btn block quiet" type="button">Back</button>
+            </div>
+
+            <p id="pay-msg" class="center small muted" aria-live="polite"></p>
+            <button id="plain-btn" class="btn block quiet" type="button">Other wallet? Pay BCH with a QR code</button>
+            <button id="alt-btn" class="btn block hidden" type="button"></button>
+            <button id="cancel-btn" class="btn block quiet hidden" type="button">Cancel</button>
+            <button id="bch-back" class="btn block quiet back-link" type="button">← Other ways to pay</button>
+          </div>
+
+          <!-- USDT or USDC from another network, changed into ParyonUSD by Cash Bridge -->
           <div id="bridge-panel" class="wallet hidden">
             <div id="bridge-pick" class="bridge-step">
-              <p class="bridge-title">Pay with USDT or USDC</p>
-              <p class="bridge-help">Send dollars from your wallet or exchange (Binance, Coinbase, Bybit…). <a href="https://www.cashbridge.space" target="_blank" rel="noopener">Cash Bridge</a> changes them into dollars on Bitcoin Cash for <b id="bridge-payee"></b>. Network fees add about 3%.</p>
+              <p class="bridge-help">Send from Binance, Bybit or any wallet. <a href="https://www.cashbridge.space" target="_blank" rel="noopener">Cash Bridge</a> turns it into dollars for <b id="bridge-payee"></b>. Fees add about 3–4%.</p>
               <span class="label" id="bridge-coins-label">1. What are you sending?</span>
               <div class="seg bridge-coins" id="bridge-coins" role="group" aria-labelledby="bridge-coins-label"></div>
               <div class="field">
                 <label for="bridge-refund">2. Your <span id="bridge-refund-coin">USDT</span> address, for refunds</label>
                 <input class="input mono" id="bridge-refund" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="0x…" aria-describedby="bridge-refund-hint">
-                <span class="hint" id="bridge-refund-hint">If anything goes wrong, your money comes back here. Paying from an exchange? Use your exchange's deposit address for this coin and network.</span>
+                <span class="hint" id="bridge-refund-hint">Only used if something goes wrong. Paying from an exchange? Use its deposit address for this coin.</span>
               </div>
               <p id="bridge-error" class="form-error" role="alert"></p>
               <button id="bridge-go" class="btn block" type="button">Get payment address</button>
@@ -115,46 +163,13 @@
                 <button id="bridge-copy-amount" class="btn secondary" type="button">Copy amount</button>
                 <button id="bridge-copy-address" class="btn secondary" type="button">Copy address</button>
               </div>
-              <p class="center small muted">Send within <b id="bridge-left">30 minutes</b>. This address is for this one payment. If your exchange takes its fee out of the amount, add the fee so the full amount arrives.</p>
+              <p class="center small muted">Send within <b id="bridge-left">30 minutes</b>, to this address only once. If your exchange takes its fee from the amount, add the fee.</p>
               <div class="spinner-row" id="bridge-spin"><span class="spinner" aria-hidden="true"></span></div>
               <p class="center small muted" id="bridge-msg" aria-live="polite">Waiting for your payment… This page updates by itself.</p>
-              <a id="bridge-track" class="btn block quiet" target="_blank" rel="noopener">Track it on NEAR Intents</a>
+              <a id="bridge-track" class="center small" target="_blank" rel="noopener">Track it on NEAR Intents</a>
             </div>
-            <button id="bridge-back" class="btn block quiet" type="button">Back</button>
+            <button id="bridge-back" class="btn block quiet back-link" type="button">← Other ways to pay</button>
           </div>
-
-          <div id="wallet-panel" class="wallet hidden">
-            <ol class="progress" aria-hidden="true"><li>1. Connect</li><li>2. Approve</li><li>3. Paid</li></ol>
-            <div id="qr-wrap">
-              <button id="qr" class="qr" type="button" title="Copy wallet link" aria-label="QR code for your wallet. Scan it, or select it to copy the wallet link."></button>
-              <p class="qr-help" id="qr-help">In Paytaca, open <b>WizardConnect</b>, then scan this code. Wallet on this computer? Copy the link and paste it there.</p>
-              <button id="copy-link" class="btn block hidden" type="button" aria-live="polite">Copy wallet link</button>
-              <a id="open-wallet" class="btn quiet hidden">Using another wallet? Open it</a>
-            </div>
-            <div class="spinner-row"><span class="spinner" aria-hidden="true"></span></div>
-          </div>
-
-          <div id="plain-panel" class="wallet hidden">
-            <div id="plain-qr" class="qr plain-qr" role="img" aria-label="QR code with the address and exact amount"></div>
-            <p class="qr-help">Wallet on another device? <b>Scan this code</b> with any Bitcoin Cash wallet. Wallet on this device? <b>Open it</b> below, or copy the amount and address.</p>
-            <p class="send-line"><span>Exact amount</span><b id="plain-amount" class="mono"></b></p>
-            <p class="plain-address mono" id="plain-address"></p>
-            <div class="plain-copy">
-              <button id="plain-copy-amount" class="btn secondary" type="button">Copy amount</button>
-              <button id="plain-copy-address" class="btn secondary" type="button">Copy address</button>
-            </div>
-            <a id="plain-open" class="btn block">Open in my wallet</a>
-            <p id="plain-web" class="center small muted hidden">Using a web wallet like Cashonize? Copy the amount and address, or go back and use Connect wallet &amp; pay.</p>
-            <p class="center small muted">Send exactly this amount. It's set for this invoice, so Payday knows it's yours.</p>
-            <div class="spinner-row"><span class="spinner" aria-hidden="true"></span></div>
-            <p class="center small muted" id="plain-msg" aria-live="polite">Waiting for your payment…</p>
-            <button id="plain-back" class="btn block quiet" type="button">Back</button>
-          </div>
-
-          <p id="pay-msg" class="center small muted" aria-live="polite">Works with Paytaca, Selene, Cashonize and other WizardConnect wallets.</p>
-          <button id="plain-btn" class="btn block quiet" type="button">Other wallet? Pay BCH with a QR code</button>
-          <button id="alt-btn" class="btn block hidden" type="button"></button>
-          <button id="cancel-btn" class="btn block quiet hidden" type="button">Cancel</button>
         </div>
 
         <!-- Paid: receipt -->
