@@ -5,6 +5,7 @@ import { freelancers, invoices } from './db.js';
 import { normalizeAddress, shortAddress } from './address.js';
 import { parseInvoiceLine, parseAmount, startsInvoiceLine } from './parse.js';
 import { toUsdCents, fmt } from './rates.js';
+import { getStats, statsText, statsUrl } from './stats.js';
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const payLink = (inv) => `${config.baseUrl}/pay/${inv.id}`;
@@ -194,6 +195,14 @@ export function createBot() {
     if (!await freelancers.get(ctx.chat.id)) return askAddress(ctx);
     state.set(ctx.chat.id, { step: 'name' });
     return ctx.reply('What name should clients see on your invoices? (your full name or business name)', { reply_markup: cancelKb() });
+  });
+  // Hidden: only Finney's own chat gets the numbers and the private link.
+  bot.command('stats', async (ctx) => {
+    if (!config.alertChatId || ctx.chat.id !== config.alertChatId) return sendHelp(ctx);
+    const s = await getStats();
+    return ctx.reply(`${statsText(s)}
+
+<a href="${statsUrl()}">Open the full stats page</a> (private, don't share)`, { ...HTML, link_preview_options: { is_disabled: true } });
   });
   bot.command('cancel', (ctx) => { state.delete(ctx.chat.id); return ctx.reply('Cancelled.', { reply_markup: menu }); });
 

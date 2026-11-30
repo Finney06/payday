@@ -101,3 +101,20 @@ export const bridgeOrders = {
      WHERE b.created_at >= ? AND i.status = 'unpaid' AND b.state NOT IN ('paid', 'refunded', 'failed')`, [sinceMs]),
   setState: (orderId, state) => db.run('UPDATE bridge_orders SET state = ? WHERE order_id = ?', [state, orderId]),
 };
+
+// Read-only numbers for the private stats page (src/stats.js).
+export const report = {
+  paid: () => db.all(
+    `SELECT i.*, (SELECT COUNT(*) FROM bridge_orders b WHERE b.invoice_id = i.id AND b.state = 'paid') AS via_bridge
+     FROM invoices i WHERE i.status = 'paid' ORDER BY i.paid_at DESC`),
+  async counts() {
+    const one = async (sql) => Number((await db.get(sql))?.n || 0);
+    const [inv, fl, bo, bp] = await Promise.all([
+      one(`SELECT COUNT(*) AS n FROM invoices WHERE NOT (description = 'Payday demo payment' AND client = 'You')`),
+      one('SELECT COUNT(*) AS n FROM freelancers'),
+      one('SELECT COUNT(*) AS n FROM bridge_orders'),
+      one(`SELECT COUNT(*) AS n FROM bridge_orders WHERE state = 'paid'`),
+    ]);
+    return { invoices: inv, freelancers: fl, bridgeOrders: bo, bridgePaid: bp };
+  },
+};

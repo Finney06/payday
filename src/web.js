@@ -11,6 +11,7 @@ import { plainQuote, bip21, checkPlain, startPlainWatcher } from './plain.js';
 import { publicCoins, openOrder, orderForInvoice, startBridgeWatcher } from './bridge.js';
 import { renderInvoicePng, renderInvoicePdf } from './invoice-image.js';
 import { readFileSync } from 'node:fs';
+import { keyMatches, getStats, statsPage } from './stats.js';
 
 const publicDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const metaEsc = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -228,6 +229,13 @@ Cash Bridge said: ${e.detail}` : ''}`, `bridge-open:${inv.id}:${e.message}`);
       onAlert?.(`Payment refused by the server\nInvoice: ${inv.id} (${config.baseUrl}/pay/${inv.id})\nMethod: ${method}\nError: ${e.message}`, `submit:${inv.id}:${e.message}`);
       res.status(e.status || 500).json({ error: e.message });
     }
+  });
+
+  // Private stats for Finney. Anyone without the key gets a plain 404, as if the page didn't exist.
+  app.get('/stats', async (req, res) => {
+    if (!keyMatches(req.query.key)) return res.status(404).send('Not found');
+    res.set('Cache-Control', 'no-store').set('X-Robots-Tag', 'noindex, nofollow');
+    res.type('html').send(statsPage(await getStats()));
   });
 
   // Someone arrived on the home page from another site.
