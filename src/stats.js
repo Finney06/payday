@@ -132,6 +132,20 @@ export function statsPage(s, nowMs = Date.now()) {
   .mine { opacity: .55; }
   a { color: #5b37e6; }
   footer { color: #5e5862; font-size: 13px; text-align: center; margin-top: 18px; }
+  /* Desktop: the big tile on the left half, the four small tiles in a 2x2 beside it, payments in two columns below */
+  @media (min-width: 900px) {
+    main { max-width: 1120px; padding: 40px 32px 56px; }
+    .top { font-size: 20px; margin-bottom: 24px; } .top img { width: 36px; height: 36px; border-radius: 10px; }
+    .top .lock { font-size: 13px; padding: 6px 14px; }
+    .grid { grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(2, minmax(150px, auto)); gap: 14px; }
+    .t { border-radius: 26px; padding: 22px; } .t small { font-size: 15px; } .t b { font-size: 44px; } .t span { font-size: 14px; }
+    .big { grid-column: 1 / span 2; grid-row: 1 / span 2; padding: 30px; }
+    .big small { font-size: 18px; } .big b { font-size: 88px; } .big span { font-size: 16px; }
+    .bar { height: 12px; margin-top: 12px; }
+    h3 { font-size: 19px; margin: 34px 4px 12px; }
+    .list { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .list .pay { margin-bottom: 0; padding: 16px 18px; }
+    footer { margin-top: 28px; }
+  }
 </style></head><body><main>
   <div class="top"><img src="/icon.svg" alt="">Payday stats<span class="lock">🔒 Only you</span></div>
   <div class="grid">
@@ -142,7 +156,7 @@ export function statsPage(s, nowMs = Date.now()) {
     <div class="t g"><small>Invoices sent</small><b>${s.invoicesSent}</b><span>all time, not counting demos</span></div>
   </div>
   <h3>Latest payments</h3>
-  ${list}
+  <div class="list">${list}</div>
   <footer>Updated ${esc(updated)} (Lagos) · 🔒 Don't share this link</footer>
 </main></body></html>`;
 }
