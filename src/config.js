@@ -18,6 +18,8 @@ export const config = {
   // A preview build on Vercel must not take the live bot over.
   live: !process.env.VERCEL || process.env.VERCEL_ENV === 'production',
   home: (process.env.HOME_URL || 'https://payday-bch.vercel.app').replace(/\/$/, ''),
+  // Vercel without a database: the website runs as a demo. A sample invoice is made and paid on the page, and no money moves.
+  demoOnly: Boolean(process.env.VERCEL) && !process.env.DATABASE_URL,
   port: Number(process.env.PORT || 3000),
   dbPath: process.env.DB_PATH || './data/payday.db',
   network: process.env.NETWORK || 'mainnet', // mainnet | chipnet

@@ -4,7 +4,9 @@
 
 [![Payday](docs/payday.png)](https://youtu.be/atdXMCbQMbo)
 
-**[▶ Watch the 1-minute demo](https://youtu.be/atdXMCbQMbo)** · **[Try a 5¢ mainnet payment](https://payday-bch.vercel.app/try)** · **[Open the Telegram bot](https://t.me/PaydayInvoiceBot)** · [Website](https://payday-bch.vercel.app) · [Slides](https://payday-bch.vercel.app/slides)
+**[▶ Watch the 1-minute demo](https://youtu.be/atdXMCbQMbo)** · **[Try the demo](https://payday-bch.vercel.app/try)** · **[Open the Telegram bot](https://t.me/PaydayInvoiceBot)** · [Website](https://payday-bch.vercel.app) · [Slides](https://payday-bch.vercel.app/slides)
+
+> **Running as a demo for now.** The website makes an invoice and pays it on the page, and no real money moves. The bot and real payments switch back on once `DATABASE_URL` is set on Vercel, with the bot's settings.
 
 Payday is a Telegram bot + web pay page for freelancers. You type
 `invoice Sarah $50 logo design` in Telegram, get an invoice and a pay link, and send it to your client on WhatsApp, Telegram, email or anywhere.

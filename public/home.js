@@ -125,6 +125,7 @@
     if (cfg.demoCents) {
       $('demo-amount').textContent = cfg.demoCents < 100 ? `${cfg.demoCents}¢` : money(cfg.demoCents / 100, 'USD');
     }
+    if (cfg.demo) startDemo();
   }
 
   // ---------- invoice form + live preview ----------
@@ -146,7 +147,9 @@
       ? `Your client pays ${money(usd, 'USD')}, the dollar value today.`
       : 'Your client always pays the dollar value.';
   }
-  Object.values(f).forEach((el) => el.addEventListener('input', () => { if ($('p-result').classList.contains('hidden')) renderPreview(); }));
+  // The ticket is a live preview until it holds a finished invoice.
+  const isPreview = () => ['p-result', 'p-demo'].every((id) => $(id).classList.contains('hidden'));
+  Object.values(f).forEach((el) => el.addEventListener('input', () => { if (isPreview()) renderPreview(); }));
 
   // Remember who you are on this device, so the next invoice is quicker.
   try {
@@ -169,6 +172,10 @@
     if (!body.name) return showError('Please add your name.', f.name);
     if (!body.client) return showError("Please add the client's name.", f.client);
     if (!(body.amount > 0)) return showError('Please enter an amount.', f.amount);
+    if (demo) {
+      if (body.currency !== 'USD' && !rates) return showError("Today's rates are still loading. Please try again in a moment.", f.amount);
+      return showDemo({ ...body, usd: body.currency === 'USD' ? body.amount : toUsd(body.amount, body.currency, rates) });
+    }
     if (!body.address) return showError('Please paste your Bitcoin Cash address.', f.address);
 
     const btn = $('form-submit');
@@ -205,21 +212,80 @@
     $('result-email').href = `/email/${inv.id}`;
     $('result-pdf').href = `/i/${inv.id}.pdf`;
     $('result-copy').onclick = (e) => copyText(inv.payUrl, e.currentTarget);
+    showStub('p-result');
+  }
+
+  function showStub(id, behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth') {
     $('p-empty').classList.add('hidden');
-    $('p-result').classList.remove('hidden');
-    $('preview').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+    $(id).classList.remove('hidden');
+    $('preview').scrollIntoView({ behavior, block: 'center' });
     $('preview').focus({ preventScroll: true });
   }
 
-  $('result-again').addEventListener('click', () => {
+  // ---------- demo: with no database connected, an invoice is made and paid here on the page ----------
+  let demo = false;
+  let demoRun = 0; // a new invoice cancels a payment still being played
+  const SAMPLE = { name: 'Finney Osajere', client: 'You', description: 'Logo design', amount: 50, currency: 'USD', usd: 50 };
+
+  function startDemo() {
+    demo = true;
+    $('demo-note').classList.remove('hidden');
+    document.querySelectorAll('[data-demo]').forEach((el) => { el.textContent = el.dataset.demo; });
+    document.querySelectorAll('[data-demo-href]').forEach((el) => { el.href = el.dataset.demoHref; });
+    f.address.closest('.field').classList.add('hidden'); // nothing is paid, so no wallet is needed
+    document.querySelectorAll('a[href^="/try"]').forEach((a) => {
+      a.removeAttribute('title');
+      a.addEventListener('click', (e) => { e.preventDefault(); showDemo(SAMPLE); });
+    });
+    if (new URLSearchParams(location.search).has('demo')) showDemo(SAMPLE, 'instant'); // arriving from /try
+  }
+
+  function showDemo(inv, behavior) {
+    demoRun++;
+    const usd = money(inv.usd, 'USD');
+    $('p-name').textContent = inv.name;
+    $('p-client').textContent = inv.client;
+    $('p-desc').textContent = inv.description;
+    $('p-amount').textContent = usd;
+    $('p-sub').textContent = inv.currency !== 'USD' ? `${money(inv.amount, inv.currency)} at today's rate` : '';
+    $('p-status').className = 'pill unpaid';
+    $('p-status').textContent = 'Unpaid';
+    $('demo-pay').disabled = false;
+    $('demo-pay').textContent = 'Pay with a demo wallet';
+    $('demo-pay').classList.remove('hidden');
+    $('demo-pay').onclick = () => payDemo(inv.client, usd);
+    $('demo-text').textContent = 'On a real invoice, your client connects their own wallet here.';
+    showStub('p-demo', behavior);
+  }
+
+  async function payDemo(client, usd) {
+    const run = ++demoRun;
+    const btn = $('demo-pay');
+    btn.disabled = true;
+    for (const step of ['Connecting the wallet…', 'Approving the payment…']) {
+      btn.textContent = step;
+      await new Promise((r) => setTimeout(r, 1000));
+      if (run !== demoRun) return;
+    }
+    $('p-status').className = 'pill paid';
+    $('p-status').textContent = 'Paid';
+    btn.classList.add('hidden');
+    $('demo-text').textContent = `🎉 ${client} paid ${usd}. On a real invoice, the money is already in your wallet and Telegram tells you.`;
+  }
+
+  function startOver() {
+    demoRun++;
     f.client.value = ''; f.desc.value = ''; f.amount.value = '';
     $('p-result').classList.add('hidden');
+    $('p-demo').classList.add('hidden');
     $('p-empty').classList.remove('hidden');
     $('p-status').className = 'pill draft';
     $('p-status').textContent = 'Preview';
     renderPreview();
     f.client.focus();
-  });
+  }
+  $('result-again').addEventListener('click', startOver);
+  $('demo-again').addEventListener('click', startOver);
 
   // ---------- rate check ----------
   const NAMES = { USD: 'US dollars', GBP: 'British pounds', NGN: 'Nigerian naira' };
@@ -267,7 +333,7 @@
     renderRates();
     // Hero tile: $50 in naira at the live rate.
     if (rates && $('hero-ngn')) $('hero-ngn').textContent = money(50 * rates.usdNgn, 'NGN');
-    if ($('p-result').classList.contains('hidden')) renderPreview();
+    if (isPreview()) renderPreview();
   }
 
   renderPreview();

@@ -77,12 +77,13 @@ export function createWeb({ getBotUsername, telegram, onPaid, onAlert, onActivit
   app.get('/api/config', (_req, res) => res.json({
     botUsername: getBotUsername(), network: config.network, pusdCategory: config.pusdCategory,
     repoUrl: config.repoUrl, slidesUrl: config.slidesUrl, emberAddress: config.emberAddress,
-    demoCents: config.demoCents,
+    demoCents: config.demoCents, demo: config.demoOnly,
   }));
 
   // "Try it": a fresh 5-cent invoice for each visitor (judges), paid to Finney's wallet.
   // "/try?connect=1" (the home page's Connect wallet button) opens the wallet QR straight away.
   app.get('/try', async (req, res) => {
+    if (config.demoOnly) return res.redirect(302, '/?demo=1#make');
     const addr = normalizeAddress(config.demoAddress);
     if (!addr) return res.status(503).send('Demo is not configured yet.');
     const inv = await invoices.create({
