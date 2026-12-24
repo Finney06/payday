@@ -14,14 +14,27 @@ async function postgresBackend(url) {
     connectionString: url,
     ssl: /localhost|127\.0\.0\.1/.test(url) ? false : { rejectUnauthorized: false },
     max: 5,
+    connectionTimeoutMillis: 15_000, // a free database that is asleep takes a moment to wake
   });
+  // A database that goes to sleep closes its idle connections. Without this, that would stop the server.
+  pool.on('error', (err) => console.error('Database connection closed:', err.message));
   const toPg = (sql) => { let n = 0; return sql.replace(/\?/g, () => `$${++n}`); };
-  for (const stmt of SCHEMA('BIGINT', 'DOUBLE PRECISION')) await pool.query(stmt);
-  console.log('Database: Postgres');
+  // The tables are made on first use, and tried again if that fails, so the website opens even when the
+  // database can't be reached.
+  let tables;
+  const makeTables = async () => {
+    for (const stmt of SCHEMA('BIGINT', 'DOUBLE PRECISION')) await pool.query(stmt);
+    console.log('Database: Postgres');
+  };
+  const query = async (sql, p = []) => {
+    tables ??= makeTables().catch((err) => { tables = undefined; throw err; });
+    await tables;
+    return pool.query(toPg(sql), p);
+  };
   return {
-    all: async (sql, p = []) => (await pool.query(toPg(sql), p)).rows,
-    get: async (sql, p = []) => (await pool.query(toPg(sql), p)).rows[0],
-    run: async (sql, p = []) => (await pool.query(toPg(sql), p)).rowCount,
+    all: async (sql, p) => (await query(sql, p)).rows,
+    get: async (sql, p) => (await query(sql, p)).rows[0],
+    run: async (sql, p) => (await query(sql, p)).rowCount,
   };
 }
 

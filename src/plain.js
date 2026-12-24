@@ -10,6 +10,9 @@ import { quoteBch } from './payments.js';
 const WATCH_FOR = 60 * 60 * 1000; // keep looking for a plain payment for an hour
 const plainQuotes = new Map(); // invoiceId -> { sats, scripthash, payeeHex, address, at, until }
 
+/** True while a QR code someone may still pay is being watched. */
+export const watchingPlain = () => [...plainQuotes.values()].some((q) => Date.now() < q.until);
+
 // The invoice's exact amount: the quote plus 1-999 sats (at most a fraction of a cent) picked from the
 // invoice id. `taken` holds amounts other open invoices to the same address already use.
 export function uniqueSats(baseSats, invoiceId, taken = new Set()) {

@@ -543,7 +543,14 @@ async function load() {
   const [invRes, cfgRes] = await Promise.all([fetch(`/api/invoice/${encodeURIComponent(invoiceId)}`), fetch('/api/config')]);
   cfg = await cfgRes.json();
   $('loading').classList.add('hidden');
-  if (!invRes.ok) { $('notfound').classList.remove('hidden'); return; }
+  if (!invRes.ok) {
+    if (invRes.status >= 500) { // the invoice may be fine: Payday just can't look it up now
+      $('notfound').querySelector('h1').textContent = 'This invoice can\'t be opened right now';
+      $('notfound').querySelector('p').textContent = 'Your link is fine. Payday can\'t reach its records at the moment, so please try again in a few minutes.';
+    }
+    $('notfound').classList.remove('hidden');
+    return;
+  }
   invoice = await invRes.json();
   fetch('/api/seen', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ invoiceId, referrer: document.referrer }) }).catch(() => {});
   $('invoice').classList.remove('hidden');

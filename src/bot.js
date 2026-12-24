@@ -292,7 +292,10 @@ export function createBot() {
     if (text === BTN_LIST) { state.delete(ctx.chat.id); return listInvoices(ctx); }
     if (text === BTN_HELP) { state.delete(ctx.chat.id); return sendHelp(ctx); }
 
-    const s = state.get(ctx.chat.id);
+    let s = state.get(ctx.chat.id);
+    // A new freelancer may come back with the address an hour later (they had to get a wallet first), when the
+    // server has slept and forgotten that it asked.
+    if (!s && normalizeAddress(text) && !await freelancers.get(ctx.chat.id)) s = { step: 'address' };
 
     if (s?.step === 'address') {
       const addr = normalizeAddress(text);

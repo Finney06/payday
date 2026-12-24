@@ -163,6 +163,7 @@ export async function openOrder(inv, coinId, refundInput, tools = callTool) {
     minOutCents: minOut, sinceHeight: await chain.tipHeight(),
     sendBy: Math.min(Date.now() + SEND_WITHIN, Number.isFinite(expires) ? expires : Infinity),
   });
+  look = true;
   return view(row);
 }
 
@@ -249,13 +250,23 @@ export async function orderForInvoice(invoiceId, tools = callTool) {
   return { ...r, view: view(r.order), meaning: r.status?.meaning || '', near };
 }
 
+// The database is only asked about open orders while there may be some: after a start, after an order is
+// opened, and until the last one is done. A free database has monthly hours too, so it has to get some sleep.
+let look = true;
+let open = 0;
+/** True while an order is being watched. */
+export const watchingBridge = () => open > 0;
+
 // Checks every open order now and then, so the payer can close the page after sending.
 // Unusual states (a BCH fallback, a manual review) are sent to the developer once each.
 export function startBridgeWatcher({ onPaid, onAlert } = {}, every = 30_000) {
   const told = new Set();
   const timer = setInterval(async () => {
+    if (!look && !open) return;
+    look = false;
     let orders = [];
-    try { orders = await bridgeOrders.watchable(Date.now() - WATCH_FOR); } catch (e) { console.error('bridge watch', e.message); return; }
+    try { orders = await bridgeOrders.watchable(Date.now() - WATCH_FOR); } catch (e) { look = true; console.error('bridge watch', e.message); return; }
+    open = orders.length;
     for (const order of orders) {
       try {
         const r = await checkOrder(order);

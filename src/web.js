@@ -46,12 +46,22 @@ function publicInvoice(inv) {
   };
 }
 
-export function createWeb({ getBotUsername, onPaid, onAlert, onActivity }) {
+export function createWeb({ getBotUsername, telegram, onPaid, onAlert, onActivity }) {
   const app = express();
   app.disable('x-powered-by');
   if (process.env.NODE_ENV !== 'test') {
     startPlainWatcher((inv) => onPaid?.(inv));
     startBridgeWatcher({ onPaid: (inv) => onPaid?.(inv), onAlert: (text, key) => onAlert?.(text, key) });
+  }
+
+  // Telegram's messages for the bot. The answer goes out first: Telegram repeats a message that isn't
+  // answered soon.
+  if (telegram?.isPublic) {
+    app.post(telegram.path, express.json({ limit: '1mb' }), (req, res) => {
+      if (!telegram.accepts(req.get('x-telegram-bot-api-secret-token'))) return res.sendStatus(404);
+      res.sendStatus(200);
+      telegram.receive(req.body);
+    });
   }
   app.use(express.json({ limit: '20kb' }));
 
@@ -371,6 +381,16 @@ $('email-copy').onclick = async function () {
     res.type('html').send(html);
   });
   app.use(express.static(publicDir, { extensions: ['html'] }));
+
+  // Something failed, most likely the database. Say so in plain words, and never call it a missing invoice.
+  app.use((err, req, res, next) => {
+    if (res.headersSent) return next(err);
+    const status = err.status >= 400 && err.status < 500 ? err.status : 503;
+    if (status === 503) console.error(`${req.method} ${req.path} failed: ${err.message}`);
+    const error = status === 503 ? 'Payday can\'t reach its records right now. Please try again in a few minutes.' : 'That request could not be read.';
+    if (req.path.startsWith('/api/')) return res.status(status).json({ error });
+    res.status(status).type('html').send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Payday</title><body style="font:18px/1.5 system-ui;max-width:32em;margin:18vh auto;padding:0 24px"><p>${error}</p><p><a href="/">Go to Payday</a></p>`);
+  });
 
   return app;
 }

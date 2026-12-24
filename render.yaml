@@ -1,4 +1,6 @@
-# Render Blueprint: creates the Payday web service + a free Postgres database.
+# Render Blueprint: creates the Payday web service. The database is a free one at neon.com, because Render
+# deletes its own free Postgres databases about six weeks after they are made. (Taking the old one out of this
+# file doesn't delete it.)
 services:
   - type: web
     name: payday
@@ -27,12 +29,6 @@ services:
         sync: false
       - key: EMBER_ADDRESS
         sync: false
+      # The Neon connection string. Set by hand on Render; a sync of this file leaves it alone.
       - key: DATABASE_URL
-        fromDatabase:
-          name: payday-db
-          property: connectionString
-
-databases:
-  - name: payday-db
-    plan: free
-    region: frankfurt
+        sync: false
