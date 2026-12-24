@@ -1,4 +1,4 @@
-// Payday holds itself awake only while it is watching for a payment. Run: npm test
+// The database is left alone when there is nothing to watch: a free one has monthly hours. Run: npm test
 process.env.NODE_ENV = 'test';
 process.env.DB_PATH = './data/test-sleep.db';
 
@@ -7,28 +7,9 @@ import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
 rmSync('./data/test-sleep.db', { force: true });
 
-const { startKeepAwake } = await import('../src/keep-awake.js');
 const { bridgeOrders } = await import('../src/db.js');
 const { startBridgeWatcher, watchingBridge } = await import('../src/bridge.js');
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-
-test('it only pings itself while a payment is being watched', async () => {
-  const real = globalThis.fetch;
-  const pings = [];
-  globalThis.fetch = async (url) => { pings.push(url); return { ok: true }; };
-  let watching = false;
-  const timer = startKeepAwake('https://payday.test', () => watching, 10);
-  timer.ref();
-  await pause(60);
-  assert.equal(pings.length, 0);
-  watching = true;
-  await pause(60);
-  assert.ok(pings.length > 0);
-  assert.equal(pings[0], 'https://payday.test/health');
-  clearInterval(timer);
-  globalThis.fetch = real;
-  assert.equal(startKeepAwake('http://localhost:3000', () => true, 10), null);
-});
 
 test('with no open order, the database is asked once and then left alone', async () => {
   const real = bridgeOrders.watchable;
@@ -43,7 +24,7 @@ test('with no open order, the database is asked once and then left alone', async
   bridgeOrders.watchable = real;
 });
 
-test('a database that cannot be reached is asked again, and does not keep the server awake', async () => {
+test('a database that cannot be reached is asked again, and nothing counts as watched meanwhile', async () => {
   // Its own copy of the module, so it looks for orders as it does after a start.
   const fresh = await import('../src/bridge.js?again');
   const real = bridgeOrders.watchable;

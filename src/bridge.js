@@ -257,28 +257,30 @@ let open = 0;
 /** True while an order is being watched. */
 export const watchingBridge = () => open > 0;
 
-// Checks every open order now and then, so the payer can close the page after sending.
-// Unusual states (a BCH fallback, a manual review) are sent to the developer once each.
-export function startBridgeWatcher({ onPaid, onAlert } = {}, every = 30_000) {
-  const told = new Set();
-  const timer = setInterval(async () => {
-    if (!look && !open) return;
-    look = false;
-    let orders = [];
-    try { orders = await bridgeOrders.watchable(Date.now() - WATCH_FOR); } catch (e) { look = true; console.error('bridge watch', e.message); return; }
-    open = orders.length;
-    for (const order of orders) {
-      try {
-        const r = await checkOrder(order);
-        if (r.paid) onPaid?.(r.paid);
-        const st = r.order.state;
-        if (/kept_bch|fallback|manual_review|unknown/.test(st) && !told.has(`${order.order_id}:${st}`)) {
-          told.add(`${order.order_id}:${st}`);
-          onAlert?.(`Cash Bridge order needs a look\nInvoice: ${order.invoice_id} (${config.baseUrl}/pay/${order.invoice_id})\nState: ${st}\n${r.status?.meaning || ''}`, `bridge:${order.order_id}:${st}`);
-        }
-      } catch (e) { console.error('bridge watch', order.order_id, e.message); }
-    }
-  }, every);
+// One look at every open order, so the payer can close the page after sending. Unusual states (a BCH fallback,
+// a manual review) are sent to the developer once each.
+const told = new Set();
+export async function lookForBridge({ onPaid, onAlert } = {}, always = false) {
+  if (!look && !open && !always) return;
+  look = false;
+  let orders = [];
+  try { orders = await bridgeOrders.watchable(Date.now() - WATCH_FOR); } catch (e) { look = true; console.error('bridge watch', e.message); return; }
+  open = orders.length;
+  for (const order of orders) {
+    try {
+      const r = await checkOrder(order);
+      if (r.paid) onPaid?.(r.paid);
+      const st = r.order.state;
+      if (/kept_bch|fallback|manual_review|unknown/.test(st) && !told.has(`${order.order_id}:${st}`)) {
+        told.add(`${order.order_id}:${st}`);
+        onAlert?.(`Cash Bridge order needs a look\nInvoice: ${order.invoice_id} (${config.baseUrl}/pay/${order.invoice_id})\nState: ${st}\n${r.status?.meaning || ''}`, `bridge:${order.order_id}:${st}`);
+      }
+    } catch (e) { console.error('bridge watch', order.order_id, e.message); }
+  }
+}
+
+export function startBridgeWatcher(events, every = 30_000) {
+  const timer = setInterval(() => lookForBridge(events), every);
   timer.unref?.();
   return timer;
 }

@@ -51,9 +51,9 @@ async function sqliteBackend(path) {
   };
 }
 
-const db = process.env.DATABASE_URL
-  ? await postgresBackend(process.env.DATABASE_URL)
-  : await sqliteBackend(config.dbPath);
+// Vercel has no disk for a SQLite file: without a database there, pages open and the rest says "try again".
+const url = process.env.DATABASE_URL || (process.env.VERCEL ? 'postgres://database-url-is-not-set.invalid/none' : '');
+const db = url ? await postgresBackend(url) : await sqliteBackend(config.dbPath);
 
 // Short, unambiguous ids for links: no 0/O/1/l/I.
 const ALPHABET = '23456789abcdefghjkmnpqrstuvwxyz';
@@ -113,6 +113,37 @@ export const bridgeOrders = {
     `SELECT b.* FROM bridge_orders b JOIN invoices i ON i.id = b.invoice_id
      WHERE b.created_at >= ? AND i.status = 'unpaid' AND b.state NOT IN ('paid', 'refunded', 'failed')`, [sinceMs]),
   setState: (orderId, state) => db.run('UPDATE bridge_orders SET state = ? WHERE order_id = ?', [state, orderId]),
+};
+
+// The amounts asked for by "Pay with any wallet" QR codes (see src/plain.js).
+const quoteFrom = (r) => r && { invoiceId: r.invoice_id, sats: Number(r.sats), scripthash: r.scripthash, payeeHex: r.payee_hex, address: r.address, sinceHeight: r.since_height == null ? null : Number(r.since_height), until: Number(r.valid_until) };
+export const quotes = {
+  get: async (id) => quoteFrom(await db.get('SELECT * FROM plain_quotes WHERE invoice_id = ?', [id])),
+  save: (q) => db.run(
+    `INSERT INTO plain_quotes (invoice_id, sats, scripthash, payee_hex, address, since_height, valid_until) VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (invoice_id) DO UPDATE SET sats = excluded.sats, scripthash = excluded.scripthash, payee_hex = excluded.payee_hex,
+       address = excluded.address, since_height = excluded.since_height, valid_until = excluded.valid_until`,
+    [q.invoiceId, q.sats, q.scripthash, q.payeeHex, q.address, q.sinceHeight, q.until]),
+  remove: (id) => db.run('DELETE FROM plain_quotes WHERE invoice_id = ?', [id]),
+  amountsFor: async (payeeHex, since) => (await db.all('SELECT sats FROM plain_quotes WHERE payee_hex = ? AND valid_until > ?', [payeeHex, since])).map((r) => Number(r.sats)),
+  unpaidSince: async (since, limit = 40) => (await db.all(
+    `SELECT q.* FROM plain_quotes q JOIN invoices i ON i.id = q.invoice_id WHERE q.valid_until > ? AND i.status = 'unpaid' ORDER BY q.valid_until DESC LIMIT ?`, [since, limit])).map(quoteFrom),
+};
+
+// What a Telegram chat is in the middle of. Kept here because on Vercel the next message may reach another copy of the app.
+export const chats = {
+  async get(chatId) { const r = await db.get('SELECT state FROM chats WHERE chat_id = ?', [chatId]); return r ? JSON.parse(r.state) : null; },
+  save: (chatId, state) => (state
+    ? db.run('INSERT INTO chats (chat_id, state, updated_at) VALUES (?, ?, ?) ON CONFLICT (chat_id) DO UPDATE SET state = excluded.state, updated_at = excluded.updated_at', [chatId, JSON.stringify(state), now()])
+    : db.run('DELETE FROM chats WHERE chat_id = ?', [chatId])),
+};
+
+export const updates = {
+  /** True the first time a message is seen. */
+  async claim(id) {
+    if (Math.random() < 0.02) await db.run('DELETE FROM telegram_updates WHERE at < ?', [now() - 2 * 86400_000]);
+    return (await db.run('INSERT INTO telegram_updates (update_id, at) VALUES (?, ?) ON CONFLICT (update_id) DO NOTHING', [id, now()])) === 1;
+  },
 };
 
 // Read-only numbers for the private stats page (src/stats.js).

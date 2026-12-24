@@ -4,3 +4,6 @@ data/
 public/pay.bundle.js
 public/pay.bundle.js.map
 .test-wallet.json
+
+.vercel
+.env*

@@ -1,0 +1,11 @@
+{
+  "buildCommand": "npm run build",
+  "outputDirectory": "public",
+  "cleanUrls": true,
+  "regions": ["fra1"],
+  "functions": {
+    "api/index.js": { "maxDuration": 300, "includeFiles": "{assets/**,public/pay.html}" }
+  },
+  "rewrites": [{ "source": "/(.*)", "destination": "/api" }],
+  "crons": [{ "path": "/api/watch", "schedule": "0 9 * * *" }]
+}

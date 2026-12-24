@@ -1,6 +1,5 @@
-# Render Blueprint: creates the Payday web service. The database is a free one at neon.com, because Render
-# deletes its own free Postgres databases about six weeks after they are made. (Taking the old one out of this
-# file doesn't delete it.)
+# The live site runs on Vercel (vercel.json). This Render service only passes visitors of its old address,
+# payday-gumx.onrender.com, on to it (src/index.js), so the links in the film and the hackathon entry still work.
 services:
   - type: web
     name: payday

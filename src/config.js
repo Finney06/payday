@@ -14,7 +14,10 @@ const opt = (v) => (!v || /^(none|-|n\/a|todo)$/i.test(v.trim()) ? '' : v.trim()
 export const config = {
   botToken: process.env.BOT_TOKEN || '',
   botUsername: process.env.BOT_USERNAME || '',
-  baseUrl: (process.env.BASE_URL || process.env.RENDER_EXTERNAL_URL || 'http://localhost:3000').replace(/\/$/, ''),
+  baseUrl: (process.env.BASE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL && `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`) || 'http://localhost:3000').replace(/\/$/, ''),
+  // A preview build on Vercel must not take the live bot over.
+  live: !process.env.VERCEL || process.env.VERCEL_ENV === 'production',
+  home: (process.env.HOME_URL || 'https://payday-bch.vercel.app').replace(/\/$/, ''),
   port: Number(process.env.PORT || 3000),
   dbPath: process.env.DB_PATH || './data/payday.db',
   network: process.env.NETWORK || 'mainnet', // mainnet | chipnet

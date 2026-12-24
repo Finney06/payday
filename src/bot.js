@@ -1,7 +1,8 @@
 import { Bot, InlineKeyboard, Keyboard, InputFile } from 'grammy';
 import { renderInvoicePng, renderInvoicePdf } from './invoice-image.js';
 import { config } from './config.js';
-import { freelancers, invoices } from './db.js';
+import { chats, freelancers, invoices } from './db.js';
+import { background } from './background.js';
 import { normalizeAddress, shortAddress } from './address.js';
 import { parseInvoiceLine, parseAmount, startsInvoiceLine } from './parse.js';
 import { toUsdCents, fmt } from './rates.js';
@@ -108,6 +109,19 @@ export function createBot() {
     return null;
   }
   const bot = new Bot(config.botToken);
+
+  // What the chat is in the middle of is read before each message and written back after it, because the next
+  // message may reach another copy of the app.
+  bot.use(async (ctx, next) => {
+    const id = ctx.chat?.id;
+    if (!id) return next();
+    const saved = await chats.get(id);
+    if (saved) state.set(id, saved); else state.delete(id);
+    const before = JSON.stringify(saved);
+    await next();
+    const after = state.get(id) ?? null;
+    if (JSON.stringify(after) !== before) await chats.save(id, after);
+  });
 
   const displayName = (from) => [from.first_name, from.last_name].filter(Boolean).join(' ') || from.username || 'Freelancer';
 
@@ -373,7 +387,8 @@ export async function setBotProfile(bot) {
 }
 
 // Called by the web server when a payment is confirmed on chain.
-export async function notifyPaid(bot, inv) {
+export const notifyPaid = (bot, inv) => background(sendPaid(bot, inv));
+async function sendPaid(bot, inv) {
   if (!bot || !inv.chat_id) return;
   const proof = `https://explorer.bch.ninja/tx/${inv.txid}`;
   const text = `🎉 <b>${esc(inv.client)} paid ${fmt.usd(inv.amount_cents)}</b> in ${inv.paid_with === 'PUSD' ? 'ParyonUSD' : 'BCH'}\n` +
@@ -391,7 +406,8 @@ export async function notifyPaid(bot, inv) {
 // activity such as a new bot user or a payment (kind 'activity', at most 30 an hour). No names or addresses.
 const alertTimes = { error: [], activity: [] };
 const alertSeen = new Map(); // the same alert: once per 10 minutes
-export async function notifyDev(bot, text, key = text, kind = 'error') {
+export const notifyDev = (...args) => background(sendDev(...args));
+async function sendDev(bot, text, key = text, kind = 'error') {
   if (!bot || !config.alertChatId) return;
   const now = Date.now();
   const times = alertTimes[kind] || alertTimes.error;

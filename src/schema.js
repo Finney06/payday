@@ -40,4 +40,18 @@ export const SCHEMA = (big, real) => [
     created_at      ${big} NOT NULL
   )`,
   'CREATE INDEX IF NOT EXISTS bridge_by_invoice ON bridge_orders(invoice_id, created_at)',
+  // "Pay with any wallet": the exact amount each invoice's QR code asks for (src/plain.js).
+  `CREATE TABLE IF NOT EXISTS plain_quotes (
+    invoice_id   TEXT PRIMARY KEY,
+    sats         ${big} NOT NULL,
+    scripthash   TEXT NOT NULL,
+    payee_hex    TEXT NOT NULL,
+    address      TEXT NOT NULL,
+    since_height ${big},
+    valid_until  ${big} NOT NULL
+  )`,
+  'CREATE INDEX IF NOT EXISTS plain_by_payee ON plain_quotes(payee_hex, valid_until)',
+  // What each Telegram chat is in the middle of, and the messages already handled (Telegram repeats some).
+  `CREATE TABLE IF NOT EXISTS chats (chat_id ${big} PRIMARY KEY, state TEXT NOT NULL, updated_at ${big} NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS telegram_updates (update_id ${big} PRIMARY KEY, at ${big} NOT NULL)`,
 ];

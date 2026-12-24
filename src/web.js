@@ -7,8 +7,10 @@ import { normalizeAddress, scripthashOf } from './address.js';
 import { getRates, toUsdCents } from './rates.js';
 import { chain } from './chain.js';
 import { quoteBch, submitPayment } from './payments.js';
-import { plainQuote, bip21, checkPlain, startPlainWatcher } from './plain.js';
-import { publicCoins, openOrder, orderForInvoice, startBridgeWatcher } from './bridge.js';
+import { plainQuote, bip21, checkPlain } from './plain.js';
+import { publicCoins, openOrder, orderForInvoice } from './bridge.js';
+import { keepLooking, lookOnce } from './watch.js';
+import { background } from './background.js';
 import { renderInvoicePng, renderInvoicePdf } from './invoice-image.js';
 import { readFileSync } from 'node:fs';
 import { keyMatches, getStats, statsPage } from './stats.js';
@@ -49,23 +51,28 @@ function publicInvoice(inv) {
 export function createWeb({ getBotUsername, telegram, onPaid, onAlert, onActivity }) {
   const app = express();
   app.disable('x-powered-by');
-  if (process.env.NODE_ENV !== 'test') {
-    startPlainWatcher((inv) => onPaid?.(inv));
-    startBridgeWatcher({ onPaid: (inv) => onPaid?.(inv), onAlert: (text, key) => onAlert?.(text, key) });
-  }
+  const events = { onPaid, onAlert };
 
-  // Telegram's messages for the bot. The answer goes out first: Telegram repeats a message that isn't
-  // answered soon.
+  // Telegram's messages for the bot.
   if (telegram?.isPublic) {
-    app.post(telegram.path, express.json({ limit: '1mb' }), (req, res) => {
+    app.post(telegram.path, express.json({ limit: '1mb' }), async (req, res) => {
       if (!telegram.accepts(req.get('x-telegram-bot-api-secret-token'))) return res.sendStatus(404);
+      const handled = telegram.receive(req.body);
+      if (process.env.VERCEL) await handled; // it may stop once it has answered
       res.sendStatus(200);
-      telegram.receive(req.body);
     });
   }
   app.use(express.json({ limit: '20kb' }));
 
   app.get('/health', (_req, res) => res.json({ ok: true }));
+
+  // The daily round (vercel.json), for payments made long after the page was closed.
+  let lookedAt = 0;
+  app.get('/api/watch', async (_req, res) => {
+    const due = Date.now() - lookedAt > 60_000;
+    if (due) lookedAt = Date.now();
+    res.json({ ok: true, found: due ? await lookOnce(events) : 0 });
+  });
 
   app.get('/api/config', (_req, res) => res.json({
     botUsername: getBotUsername(), network: config.network, pusdCategory: config.pusdCategory,
@@ -94,6 +101,8 @@ export function createWeb({ getBotUsername, telegram, onPaid, onAlert, onActivit
     const inv = await invoices.get(req.params.id);
     if (!inv) return res.status(404).json({ error: 'Invoice not found' });
     res.json(publicInvoice(inv));
+    // It may have been paid after everyone left: the page asks again in a few seconds.
+    if (inv.status !== 'paid') background(checkPlain(inv).then((paid) => paid && onPaid?.(paid)));
   });
 
   // Create an invoice from the website (for people without Telegram).
@@ -176,6 +185,7 @@ export function createWeb({ getBotUsername, telegram, onPaid, onAlert, onActivit
     if (inv.status === 'paid') return res.status(409).json({ error: 'This invoice is already paid.' });
     try {
       const q = await plainQuote(inv);
+      keepLooking(events);
       res.json({ address: q.address, sats: q.sats, bch: (q.sats / 1e8).toFixed(8), uri: bip21(q), until: q.until });
     } catch (e) { res.status(503).json({ error: e.message }); }
   });
@@ -185,7 +195,7 @@ export function createWeb({ getBotUsername, telegram, onPaid, onAlert, onActivit
     if (!inv) return res.status(404).json({ error: 'Invoice not found' });
     try {
       const paid = await checkPlain(inv);
-      if (paid) onPaid?.(paid);
+      if (paid) onPaid?.(paid); else keepLooking(events);
       res.json(publicInvoice(paid || await invoices.get(inv.id)));
     } catch (e) { res.status(502).json({ error: e.message }); }
   });
@@ -199,6 +209,7 @@ export function createWeb({ getBotUsername, telegram, onPaid, onAlert, onActivit
     const { coin, refund } = req.body || {};
     try {
       const order = await openOrder(inv, String(coin || ''), String(refund || '').slice(0, 120));
+      keepLooking(events);
       onActivity?.(`🌉 Pay with USDT/USDC started: ${order.coin.symbol} on ${order.coin.network}, sending ${order.sendAmount} for ${(inv.amount_cents / 100).toFixed(2)} dollars`, `bridge-open:${order.orderId}`);
       res.json(order);
     } catch (e) {
@@ -221,7 +232,7 @@ Cash Bridge said: ${e.detail}` : ''}`, `bridge-open:${inv.id}:${e.message}`);
     try {
       const r = await orderForInvoice(inv.id);
       if (!r) return res.status(404).json({ error: 'No USDT/USDC payment started for this invoice' });
-      if (r.paid) onPaid?.(r.paid);
+      if (r.paid) onPaid?.(r.paid); else keepLooking(events);
       res.json({ order: r.view, meaning: r.meaning, near: r.near, invoice: publicInvoice(r.paid || await invoices.get(inv.id)) });
     } catch (e) { res.status(e.status || 502).json({ error: e.message }); }
   });

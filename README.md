@@ -4,7 +4,7 @@
 
 [![Payday](docs/payday.png)](https://youtu.be/atdXMCbQMbo)
 
-**[▶ Watch the 1-minute demo](https://youtu.be/atdXMCbQMbo)** · **[Try a 5¢ mainnet payment](https://payday-gumx.onrender.com/try)** · **[Open the Telegram bot](https://t.me/PaydayInvoiceBot)** · [Website](https://payday-gumx.onrender.com) · [Slides](https://payday-gumx.onrender.com/slides)
+**[▶ Watch the 1-minute demo](https://youtu.be/atdXMCbQMbo)** · **[Try a 5¢ mainnet payment](https://payday-bch.vercel.app/try)** · **[Open the Telegram bot](https://t.me/PaydayInvoiceBot)** · [Website](https://payday-bch.vercel.app) · [Slides](https://payday-bch.vercel.app/slides)
 
 Payday is a Telegram bot + web pay page for freelancers. You type
 `invoice Sarah $50 logo design` in Telegram, get an invoice and a pay link, and send it to your client on WhatsApp, Telegram, email or anywhere.

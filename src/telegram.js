@@ -1,12 +1,12 @@
-// How the bot gets its messages. On the web, Telegram sends them to the site (a webhook), and that request
-// also wakes the server when Render's free plan has put it to sleep. On a laptop, which Telegram can't
-// reach, the bot asks Telegram for them instead (long polling).
+// How the bot gets its messages. On the web, Telegram sends them to the site (a webhook), so nothing has to
+// stay awake for them. On a laptop, which Telegram can't reach, the bot asks for them instead (long polling).
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { updates } from './db.js';
 
 const hash = (s) => createHash('sha256').update(s).digest('hex');
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function createTelegram(bot, { baseUrl, botToken }) {
+export function createTelegram(bot, { baseUrl, botToken, live = true }) {
   const isPublic = baseUrl.startsWith('https://');
   const path = '/telegram';
   // Telegram sends this back with every message, so nobody else can pose as Telegram.
@@ -27,6 +27,8 @@ export function createTelegram(bot, { baseUrl, botToken }) {
     queue = queue.then(async () => {
       await ready;
       try {
+        // Another copy of the app may have had it already.
+        if (isPublic && !(await updates.claim(id))) return;
         await bot.handleUpdate(update);
       } catch (err) {
         console.error('Bot error:', err.error?.message || err.message || err);
@@ -36,10 +38,12 @@ export function createTelegram(bot, { baseUrl, botToken }) {
   }
 
   async function register() {
+    const url = `${baseUrl}${path}`;
     for (;;) {
       try {
-        // Messages that came while the server slept are kept: one of them is what woke it.
-        await bot.api.setWebhook(`${baseUrl}${path}`, { secret_token: secret, allowed_updates: ['message', 'callback_query'] });
+        if ((await bot.api.getWebhookInfo()).url === url) return;
+        // One message at a time, so a chat's messages keep their order. Messages already waiting are kept.
+        await bot.api.setWebhook(url, { secret_token: secret, allowed_updates: ['message', 'callback_query'], max_connections: 1 });
         return;
       } catch (err) {
         console.error(`Telegram webhook not set (${err.description || err.message}); retrying in 30s`);
@@ -76,7 +80,7 @@ export function createTelegram(bot, { baseUrl, botToken }) {
     async start() {
       await bot.init();
       online();
-      if (isPublic) await register();
+      if (isPublic) { if (live) await register(); }
       else poll().catch((err) => console.error('Bot is off:', err.description || err.message));
       console.log(`Telegram bot @${bot.botInfo.username} is live (${isPublic ? 'webhook' : 'polling'})`);
       return bot.botInfo.username;

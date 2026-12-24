@@ -4,8 +4,10 @@ process.env.DB_PATH = './data/test-telegram.db';
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createTelegram } from '../src/telegram.js';
+import { rmSync } from 'node:fs';
+rmSync('./data/test-telegram.db', { force: true });
 
+const { createTelegram } = await import('../src/telegram.js');
 const { createWeb } = await import('../src/web.js');
 
 // A stand-in for the bot: records what it is given and what it asks of Telegram.
@@ -85,13 +87,32 @@ test('a message that arrives while the server is waking up waits for the bot', a
   close();
 });
 
+test('a message another copy of the app has handled is left alone', async () => {
+  const first = fakeBot(), second = fakeBot();
+  const a = await site(first), b = await site(second);
+  await Promise.all([a.telegram.start(), b.telegram.start()]);
+  await a.send({ update_id: 77 });
+  await a.telegram.stop();
+  await b.send({ update_id: 77 });
+  await b.send({ update_id: 78 });
+  await b.telegram.stop();
+  assert.deepEqual([first.got, second.got], [[77], [78]]);
+  a.close(); b.close();
+});
+
+test('a preview build does not take the live bot over', async () => {
+  const bot = fakeBot();
+  await createTelegram(bot, { baseUrl: 'https://payday.test', botToken: '1:abc', live: false }).start();
+  assert.ok(!bot.calls.some((c) => c[0] === 'setWebhook'));
+});
+
 test('one message that fails does not stop the next', async () => {
   const bot = fakeBot();
   const { telegram, close } = await site(bot);
   await telegram.start();
-  telegram.receive({ update_id: 1, broken: true });
-  await telegram.receive({ update_id: 2 });
-  assert.deepEqual(bot.got, [2]);
+  telegram.receive({ update_id: 901, broken: true });
+  await telegram.receive({ update_id: 902 });
+  assert.deepEqual(bot.got, [902]);
   close();
 });
 

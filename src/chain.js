@@ -14,6 +14,8 @@ const REQUEST_TIMEOUT = 15000;
 let client = null;
 let connecting = null;
 let nextServer = 0;
+let usedAt = 0;
+const STALE = 40_000; // on Vercel the app is put on hold between requests, and a connection dies meanwhile
 
 const withTimeout = (promise, ms, what) => Promise.race([
   promise,
@@ -40,6 +42,8 @@ async function connect() {
 }
 
 async function getClient() {
+  if (client && Date.now() - usedAt > STALE) { client.disconnect(true).catch(() => {}); client = null; }
+  usedAt = Date.now();
   if (client) return client;
   if (!connecting) {
     connecting = connect().then((c) => { client = c; return c; }).finally(() => { connecting = null; });
